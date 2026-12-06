@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/netip"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -163,6 +164,9 @@ func (c *Config) validate(r *reader) {
 	if c.OrgSource != "claim" && c.OrgSource != "manual" {
 		r.fail("ORG_SOURCE must be claim or manual")
 	}
+	if !hexColor.MatchString(c.Brand.Color) {
+		r.fail("BRAND_COLOR must be a hex colour such as #3b5bdb")
+	}
 	if c.AutoCloseDays < 1 {
 		r.fail("AUTO_CLOSE_DAYS must be at least 1")
 	}
@@ -184,6 +188,8 @@ func (c *Config) validate(r *reader) {
 		}
 	}
 }
+
+var hexColor = regexp.MustCompile(`^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$`)
 
 // reader collects every config error so the user sees them all at once.
 type reader struct {

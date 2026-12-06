@@ -55,6 +55,7 @@ func TestLoadRejectsBadConfig(t *testing.T) {
 		{"bad org source", map[string]string{"ORG_SOURCE": "scim"}, "ORG_SOURCE"},
 		{"smtp without from", map[string]string{"SMTP_HOST": "mail.example.com"}, "SMTP_FROM"},
 		{"assistant without provider", map[string]string{"ASSISTANT_ENABLED": "true"}, "LLM_PROVIDER"},
+		{"bad colour", map[string]string{"BRAND_COLOR": "red;}"}, "BRAND_COLOR"},
 		{"bad duration", map[string]string{"SESSION_MAX_AGE": "soon"}, "SESSION_MAX_AGE"},
 	}
 	for _, tt := range tests {

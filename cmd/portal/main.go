@@ -56,7 +56,10 @@ func run(log *slog.Logger) error {
 		log.Warn("the database role bypasses row-level security; do not run like this in production")
 	}
 
-	a := app.New(cfg, st, log)
+	a, err := app.New(ctx, cfg, st, log)
+	if err != nil {
+		return err
+	}
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
 		Handler:           a.Handler(),

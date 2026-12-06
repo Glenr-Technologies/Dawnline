@@ -1,0 +1,27 @@
+{{/* Copyright 2026 The Dawnline Authors. SPDX-License-Identifier: Apache-2.0 */}}
+{{define "content"}}
+<p><a href="/admin/orgs">← Orgs</a></p>
+<h1>{{.Data.Org.Name}}</h1>
+<h2>Members</h2>
+<table>
+  <thead><tr><th>Name</th><th>Email</th><th>Last sign-in</th><th></th></tr></thead>
+  <tbody>
+  {{$org := .Data.Org}}{{$admin := .P.IsAdmin}}
+  {{range .Data.Members}}
+    <tr>
+      <td>{{.Name}}</td><td>{{.Email}}</td>
+      <td>{{with .LastLoginAt}}{{date .}}{{else}}never{{end}}</td>
+      <td>{{if $admin}}<form method="post" action="/admin/orgs/{{$org.ID}}/members/{{.ID}}/remove" class="inline"><button class="link danger">Remove</button></form>{{end}}</td>
+    </tr>
+  {{else}}
+    <tr><td colspan="4">No members.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+{{if .P.IsAdmin}}
+<form method="post" action="/admin/orgs/{{.Data.Org.ID}}/members" class="card row">
+  <label>Add by email <input name="email" type="email" required></label>
+  <button>Add</button>
+</form>
+{{end}}
+{{end}}

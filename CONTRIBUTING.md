@@ -67,7 +67,7 @@ And where code goes:
 ## Style
 
 - `gofmt`, `go vet` and `staticcheck` must pass. CI runs them.
-- Keep it boring: standard library first, server-rendered HTML with htmx,
+- Keep it boring: standard library first, server-rendered HTML with a little plain JS,
   plain CSS, no JavaScript build.
 - Short, plain comments that say why, not what.
 - Tests for new behaviour. No mocks for the store: test against Postgres.

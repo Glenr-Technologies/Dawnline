@@ -22,11 +22,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="{{if eq .Brand.Theme "auto"}}light dark{{else}}{{.Brand.Theme}}{{end}}">
 <link rel="icon" href="{{.Brand.FaviconURL}}">
-<meta name="htmx-config" content='{"includeIndicatorStyles": false}'>
 <title>{{.Title}} · {{.Brand.Name}}</title>
 <link rel="stylesheet" href="/static/brand.css">
 <link rel="stylesheet" href="/brand-colour.css">
-<script src="/static/htmx.min.js" defer></script>
+<script src="/static/filter.js" defer></script>
 </head>
 {{if .P.UserID}}
 <body class="app">

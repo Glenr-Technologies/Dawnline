@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-// Package web serves the browser UI: server-rendered pages with htmx.
+// Package web serves the browser UI: server-rendered pages with a little plain JS.
 package web
 
 import (
@@ -178,7 +178,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name
 	}
 
 	tmpl := "layout"
-	if r.Header.Get("HX-Request") == "true" && t.Lookup("partial") != nil {
+	if r.Header.Get("X-Partial") == "true" && t.Lookup("partial") != nil {
 		tmpl = "partial"
 	}
 	var buf bytes.Buffer

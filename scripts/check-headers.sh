@@ -18,7 +18,7 @@
 # Fails if a tracked file lacks the licence header in its first 20 lines.
 # Files that can't hold a comment, and third-party files, are skipped.
 set -eu
-skip='^(LICENSE|NOTICE|go\.(mod|sum)|.*\.json|internal/web/static/htmx\..*|\.github/pull_request_template\.md)$'
+skip='^(LICENSE|NOTICE|go\.(mod|sum)|.*\.json|\.github/pull_request_template\.md)$'
 missing=""
 for f in $(git ls-files | grep -Ev "$skip"); do
   head -n 20 "$f" | grep -Eq 'Copyright \(c\) [0-9]{4}(-[0-9]{4})?, Glenr Technologies \(Pvt\) Ltd\.' &&

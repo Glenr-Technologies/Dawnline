@@ -1,0 +1,66 @@
+# Copyright 2026 The Dawnline Authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# A local Dawnline: the portal and Postgres. Add Keycloak for real SSO
+# sign-in with `--profile sso`. See docs/INSTALL.md.
+#
+#   cp .env.example .env    # then fill in the passwords
+#   docker compose up --build
+#
+# Open http://localhost:8080. Without Keycloak, sign in with the dev login.
+
+services:
+  portal:
+    build:
+      context: ../..
+    ports:
+      - "8080:8080"
+    environment:
+      APP_ENV: development
+      DEV_MODE: ${DEV_MODE:-true}
+      BASE_URL: http://localhost:8080
+      # The portal connects as a normal role, so row-level security applies.
+      DATABASE_URL: postgres://dawnline:${DAWNLINE_DB_PASSWORD:?set it in .env}@postgres:5432/dawnline?sslmode=disable
+      TICKET_PREFIX: ${TICKET_PREFIX:-SUP}
+      BRAND_NAME: ${BRAND_NAME:-Support}
+      OIDC_ISSUER: ${OIDC_ISSUER:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+      DAWNLINE_DB_PASSWORD: ${DAWNLINE_DB_PASSWORD:?set it in .env}
+    volumes:
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "dawnline", "-d", "dawnline"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  # Optional local identity provider. The realm has the two test orgs,
+  # Acme Test and Globex Test, and one support agent.
+  keycloak:
+    profiles: [sso]
+    image: quay.io/keycloak/keycloak:26.4
+    command: ["start-dev", "--import-realm", "--http-port=8180", "--hostname=http://keycloak:8180"]
+    ports:
+      - "8180:8180"
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set it in .env}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:?set it in .env}
+      TEST_USER_PASSWORD: ${TEST_USER_PASSWORD:?set it in .env}
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import:ro
+
+volumes:
+  pgdata:

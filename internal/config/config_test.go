@@ -91,3 +91,27 @@ func TestTrustedProxies(t *testing.T) {
 		t.Fatalf("got %v", c.TrustedProxies)
 	}
 }
+
+func TestDatabaseURLExpandsVariables(t *testing.T) {
+	m := base()
+	m["DATABASE_URL"] = "${DB_URL}"
+	m["DB_URL"] = "postgres://app:pa$$word@db:5432/portal"
+	c, err := Load(env(m))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.DatabaseURL != m["DB_URL"] {
+		t.Errorf("DatabaseURL = %q", c.DatabaseURL)
+	}
+
+	// A bare $ stays as it is.
+	m["DATABASE_URL"] = "postgres://app:pa$word@db/portal"
+	if c, _ := Load(env(m)); c.DatabaseURL != m["DATABASE_URL"] {
+		t.Errorf("DatabaseURL = %q", c.DatabaseURL)
+	}
+
+	m["DATABASE_URL"] = "${MISSING}"
+	if _, err := Load(env(m)); err == nil || !strings.Contains(err.Error(), "MISSING") {
+		t.Errorf("want an error naming MISSING, got %v", err)
+	}
+}

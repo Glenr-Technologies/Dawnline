@@ -13,6 +13,11 @@ func TestLocalPathStopsOpenRedirects(t *testing.T) {
 		"//evil.example":       "/",
 		"/\\evil.example":      "/",
 		"tickets":              "/",
+		"/tickets?q=a b":       "/tickets?q=a b",
+		// Browsers drop tabs and newlines, which turns these into //evil.example.
+		"/\t/evil.example": "/",
+		"/\n/evil.example": "/",
+		"/\r/evil.example": "/",
 	}
 	for in, want := range tests {
 		if got := LocalPath(in); got != want {

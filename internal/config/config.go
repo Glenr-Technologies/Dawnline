@@ -92,7 +92,7 @@ func Load(getenv func(string) string) (*Config, error) {
 		Env:           r.str("APP_ENV", "development"),
 		DevMode:       r.bool("DEV_MODE"),
 		Port:          r.str("PORT", "8080"),
-		DatabaseURL:   r.required("DATABASE_URL"),
+		DatabaseURL:   r.expand(r.required("DATABASE_URL")),
 		TicketPrefix:  r.str("TICKET_PREFIX", "SUP"),
 		AutoCloseDays: r.int("AUTO_CLOSE_DAYS", 7),
 		SessionMaxAge: r.duration("SESSION_MAX_AGE", 8*time.Hour),
@@ -190,6 +190,23 @@ func (c *Config) validate(r *reader) {
 			r.fail("LLM_API_KEY is required for the anthropic provider")
 		}
 	}
+}
+
+// varRef matches ${NAME}. A bare $ is left alone, so passwords may hold one.
+var varRef = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)\}`)
+
+// expand fills in ${NAME} from other variables. Platforms that hand out
+// the database address in their own variables, such as DB_URL, can set
+// DATABASE_URL=${DB_URL}. The image has no shell to do this for them.
+func (r *reader) expand(v string) string {
+	return varRef.ReplaceAllStringFunc(v, func(m string) string {
+		name := varRef.FindStringSubmatch(m)[1]
+		val := r.getenv(name)
+		if val == "" {
+			r.fail("%s is empty, but DATABASE_URL refers to it", name)
+		}
+		return val
+	})
 }
 
 var hexColor = regexp.MustCompile(`^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$`)

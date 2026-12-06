@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -102,6 +103,7 @@ func (o *OIDC) Callback(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	tok, err := o.oauth.Exchange(ctx, r.URL.Query().Get("code"), oauth2.VerifierOption(st.Verifier))
 	if err != nil {
+		slog.Warn("oidc code exchange failed", "err", err)
 		http.Error(w, "Sign-in failed.", http.StatusUnauthorized)
 		return
 	}
@@ -112,6 +114,7 @@ func (o *OIDC) Callback(w http.ResponseWriter, r *http.Request) {
 	}
 	idToken, err := o.verifier.Verify(ctx, rawID)
 	if err != nil || idToken.Nonce != st.Nonce {
+		slog.Warn("oidc ID token rejected", "err", err)
 		http.Error(w, "Sign-in failed: invalid ID token.", http.StatusUnauthorized)
 		return
 	}
@@ -128,6 +131,7 @@ func (o *OIDC) Callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := o.auth.SignIn(w, r, login, MapOrgs(o.auth.cfg.OIDC, claims)); err != nil {
+		slog.Error("sign-in failed", "err", err)
 		http.Error(w, "Sign-in failed.", http.StatusInternalServerError)
 		return
 	}

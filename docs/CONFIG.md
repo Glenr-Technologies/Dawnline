@@ -26,13 +26,31 @@ secret store. Never put them in a file you commit.
 | `AUTO_CLOSE_DAYS` | `7` | Resolved tickets close after this many days. A customer can reopen until then. |
 | `SESSION_MAX_AGE` | `8h` | How long a web sign-in lasts. |
 
-## Branding
+## Branding and white-label
+
+Every install can carry its own name, colours and logo. Nothing in the UI or in emails says Dawnline unless you leave the defaults.
 
 | Variable | Default | What it does |
 |---|---|---|
-| `BRAND_NAME` | `Support` | Shown in the header, page titles and email subjects. |
-| `BRAND_COLOR` | `#3b5bdb` | The accent colour, as hex. |
-| `BRAND_LOGO_URL` | none | An image shown next to the name. |
+| `BRAND_NAME` | `Support` | Shown in the sidebar, page titles, the sign-in page, email subjects and email footers. |
+| `BRAND_COLOR` | `#c2410c` | The accent colour for buttons, links and the current page, as hex. Buttons put white text on it, so pick a colour dark enough to read (4.5:1 contrast). In dark mode links use a lighter tint of it. |
+| `BRAND_NAV_COLOR` | `#1b1830` | The sidebar background, as hex. Its text is light, so pick a dark colour. |
+| `BRAND_THEME` | `auto` | `auto` follows each person's system setting. `light` or `dark` fixes it for everyone. |
+| `BRAND_LOGO_URL` | built-in sun mark | An image shown next to the name. |
+| `BRAND_FAVICON_URL` | built-in sun mark | The browser tab icon. |
+| `BRAND_TAGLINE` | a short default | The line under the headline on the sign-in page. |
+| `BRAND_SUPPORT_EMAIL` | none | Shown on the sign-in page ("Can't sign in?") and at the end of every email, since replies to notification emails are not read. |
+
+A logo or favicon on another host must be served over HTTPS; the content security policy blocks anything else. For example, a green theme for Acme:
+
+```
+BRAND_NAME=Acme Help
+BRAND_COLOR=#0b6e4f
+BRAND_NAV_COLOR=#0f2a24
+BRAND_LOGO_URL=https://cdn.example.com/acme-logo.svg
+BRAND_FAVICON_URL=https://cdn.example.com/acme.ico
+BRAND_SUPPORT_EMAIL=help@example.com
+```
 
 ## Sign-in (OIDC)
 

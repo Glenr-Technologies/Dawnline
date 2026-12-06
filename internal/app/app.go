@@ -64,7 +64,7 @@ func New(ctx context.Context, cfg *config.Config, st *store.Store, log *slog.Log
 
 	if cfg.SMTP.Enabled() {
 		a.mailer = &mail.Notifier{
-			Store: st, BaseURL: cfg.BaseURL.String(), Brand: cfg.Brand.Name,
+			Store: st, BaseURL: cfg.BaseURL.String(), Brand: cfg.Brand.Name, SupportEmail: cfg.Brand.SupportEmail,
 			Sender: &mail.SMTP{Cfg: cfg.SMTP, FromName: cfg.Brand.Name},
 		}
 	}
@@ -132,5 +132,6 @@ func (a *App) readyz(w http.ResponseWriter, r *http.Request) {
 func (a *App) brandColour(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/css")
 	w.Header().Set("Cache-Control", "max-age=300")
-	fmt.Fprintf(w, ":root { --brand: %s; }\n", a.cfg.Brand.Color)
+	// Both colours are checked as hex at start-up, so they are safe in CSS.
+	fmt.Fprintf(w, ":root { --brand: %s; --nav: %s; }\n", a.cfg.Brand.Color, a.cfg.Brand.NavColor)
 }

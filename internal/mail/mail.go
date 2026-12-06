@@ -28,6 +28,9 @@ type Notifier struct {
 	Sender  Sender
 	BaseURL string
 	Brand   string
+	// SupportEmail, if set, is named in every footer, since replies to
+	// these messages are not read.
+	SupportEmail string
 
 	tries map[int64]int
 }
@@ -150,7 +153,7 @@ func (n *Notifier) messages(ctx context.Context, e store.Event) ([]Message, erro
 				out = append(out, Message{
 					To:      r,
 					Subject: fmt.Sprintf("[%s] %s", n.Brand, a.Title),
-					Body:    fmt.Sprintf("%s\n\n%s\n\n%s/announcements#a%d\n%s", a.Title, a.Body, n.BaseURL, a.ID, footer),
+					Body:    fmt.Sprintf("%s\n\n%s\n\n%s/announcements#a%d\n%s", a.Title, a.Body, n.BaseURL, a.ID, n.footer()),
 				})
 			}
 		}
@@ -159,7 +162,14 @@ func (n *Notifier) messages(ctx context.Context, e store.Event) ([]Message, erro
 	return out, err
 }
 
-const footer = "\n--\nThis is an automatic message. Replies to it are not read."
+// footer ends every message.
+func (n *Notifier) footer() string {
+	f := "\n--\n" + n.Brand + "\nThis is an automatic message. Replies to it are not read."
+	if n.SupportEmail != "" {
+		f += "\nNeed help? Email " + n.SupportEmail + "."
+	}
+	return f
+}
 
 // toRequester adds a message for the ticket's requester, if they are
 // still in the ticket's org.
@@ -181,7 +191,7 @@ func (n *Notifier) ticketMessage(t store.Ticket, to store.Recipient, m Message) 
 	ref := t.Ref
 	m.To = to
 	m.Subject = fmt.Sprintf("[%s] %s: %s", ref, m.Subject, t.Title)
-	m.Body = strings.TrimRight(m.Body, "\n") + fmt.Sprintf("\n\nView the ticket: %s/tickets/%s\n%s", n.BaseURL, ref, footer)
+	m.Body = strings.TrimRight(m.Body, "\n") + fmt.Sprintf("\n\nView the ticket: %s/tickets/%s\n%s", n.BaseURL, ref, n.footer())
 	return m
 }
 

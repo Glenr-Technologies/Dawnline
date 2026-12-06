@@ -60,7 +60,7 @@ It does four things:
 - **A3.** Create AI agent service accounts with scopes: which orgs, which ticket types.
 - **A4.** Configure event subscriptions (webhooks), and view delivery logs and failed deliveries.
 - **A5.** Configure knowledge sources and the LLM provider for the built-in assistant.
-- **A6.** Set branding, SMTP and the auto-send policy. The policy stays off in v1; only the data model exists.
+- **A6.** Set branding, SMTP and the auto-send policy. Branding (name, accent and sidebar colours, light, dark or system theme, logo, favicon, sign-in tagline and support email) comes from `BRAND_*` settings, so an install can be fully white-labelled. The auto-send policy stays off in v1; only the data model exists.
 - **A7.** Read the audit log.
 
 ### AI agent

@@ -39,6 +39,29 @@ func TestLoadDefaults(t *testing.T) {
 	if c.SMTP.Enabled() || c.Assistant.Enabled {
 		t.Error("mail and assistant must be off by default")
 	}
+	if b := c.Brand; b.Theme != "auto" || b.NavColor != "#1b1830" || b.FaviconURL != "/static/favicon.svg" || b.SupportEmail != "" {
+		t.Errorf("unexpected brand defaults: %+v", b)
+	}
+}
+
+func TestBrandFromEnv(t *testing.T) {
+	m := base()
+	m["BRAND_NAME"] = "Acme Help"
+	m["BRAND_COLOR"] = "#0b6e4f"
+	m["BRAND_NAV_COLOR"] = "#102a43"
+	m["BRAND_THEME"] = "dark"
+	m["BRAND_FAVICON_URL"] = "https://cdn.example.com/acme.ico"
+	m["BRAND_TAGLINE"] = "We are here to help."
+	m["BRAND_SUPPORT_EMAIL"] = "help@example.com"
+	c, err := Load(env(m))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Brand{Name: "Acme Help", Color: "#0b6e4f", NavColor: "#102a43", Theme: "dark",
+		FaviconURL: "https://cdn.example.com/acme.ico", Tagline: "We are here to help.", SupportEmail: "help@example.com"}
+	if c.Brand != want {
+		t.Errorf("brand = %+v, want %+v", c.Brand, want)
+	}
 }
 
 func TestLoadRejectsBadConfig(t *testing.T) {
@@ -56,6 +79,9 @@ func TestLoadRejectsBadConfig(t *testing.T) {
 		{"smtp without from", map[string]string{"SMTP_HOST": "mail.example.com"}, "SMTP_FROM"},
 		{"assistant without provider", map[string]string{"ASSISTANT_ENABLED": "true"}, "LLM_PROVIDER"},
 		{"bad colour", map[string]string{"BRAND_COLOR": "red;}"}, "BRAND_COLOR"},
+		{"bad nav colour", map[string]string{"BRAND_NAV_COLOR": "#12345g"}, "BRAND_NAV_COLOR"},
+		{"bad theme", map[string]string{"BRAND_THEME": "sepia"}, "BRAND_THEME"},
+		{"bad support email", map[string]string{"BRAND_SUPPORT_EMAIL": "Help <help@example.com>"}, "BRAND_SUPPORT_EMAIL"},
 		{"bad duration", map[string]string{"SESSION_MAX_AGE": "soon"}, "SESSION_MAX_AGE"},
 	}
 	for _, tt := range tests {

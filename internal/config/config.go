@@ -8,6 +8,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/mail"
 	"net/netip"
 	"net/url"
 	"regexp"
@@ -37,11 +38,16 @@ type Config struct {
 	KnowledgeRefresh time.Duration
 }
 
-// Brand is the installation's look.
+// Brand is the installation's look, so each install can carry its own name.
 type Brand struct {
-	Name    string
-	Color   string
-	LogoURL string
+	Name         string
+	Color        string // accent for buttons and links
+	NavColor     string // background of the sidebar
+	Theme        string // "auto" follows the system, or "light" or "dark"
+	LogoURL      string
+	FaviconURL   string
+	Tagline      string // shown on the sign-in page
+	SupportEmail string // shown on the sign-in page and in emails; optional
 }
 
 // OIDC describes the installation's identity provider and how to read its claims.
@@ -95,9 +101,14 @@ func Load(getenv func(string) string) (*Config, error) {
 		AutoCloseDays: r.int("AUTO_CLOSE_DAYS", 7),
 		SessionMaxAge: r.duration("SESSION_MAX_AGE", 8*time.Hour),
 		Brand: Brand{
-			Name:    r.str("BRAND_NAME", "Support"),
-			Color:   r.str("BRAND_COLOR", "#3b5bdb"),
-			LogoURL: r.str("BRAND_LOGO_URL", ""),
+			Name:         r.str("BRAND_NAME", "Support"),
+			Color:        r.str("BRAND_COLOR", "#c2410c"),
+			NavColor:     r.str("BRAND_NAV_COLOR", "#1b1830"),
+			Theme:        r.str("BRAND_THEME", "auto"),
+			LogoURL:      r.str("BRAND_LOGO_URL", ""),
+			FaviconURL:   r.str("BRAND_FAVICON_URL", "/static/favicon.svg"),
+			Tagline:      r.str("BRAND_TAGLINE", "Raise a ticket, follow every reply and see service news in one place."),
+			SupportEmail: r.str("BRAND_SUPPORT_EMAIL", ""),
 		},
 		OIDC: OIDC{
 			Issuer:       r.str("OIDC_ISSUER", ""),
@@ -163,7 +174,18 @@ func (c *Config) validate(r *reader) {
 		r.fail("ORG_SOURCE must be claim or manual")
 	}
 	if !hexColor.MatchString(c.Brand.Color) {
-		r.fail("BRAND_COLOR must be a hex colour such as #3b5bdb")
+		r.fail("BRAND_COLOR must be a hex colour such as #c2410c")
+	}
+	if !hexColor.MatchString(c.Brand.NavColor) {
+		r.fail("BRAND_NAV_COLOR must be a hex colour such as #1b1830")
+	}
+	if c.Brand.Theme != "auto" && c.Brand.Theme != "light" && c.Brand.Theme != "dark" {
+		r.fail("BRAND_THEME must be auto, light or dark")
+	}
+	if e := c.Brand.SupportEmail; e != "" {
+		if _, err := mail.ParseAddress(e); err != nil || strings.ContainsAny(e, "<> ") {
+			r.fail("BRAND_SUPPORT_EMAIL must be a plain email address")
+		}
 	}
 	if c.KnowledgeRefresh < time.Minute {
 		r.fail("KNOWLEDGE_REFRESH_INTERVAL must be at least 1m")

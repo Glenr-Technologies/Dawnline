@@ -1,36 +1,44 @@
 {{/* Copyright 2026 The Dawnline Authors. SPDX-License-Identifier: Apache-2.0 */}}
 {{define "content"}}
-<h1>Solutions library</h1>
-<p class="muted">AI agents draft these entries from resolved tickets. Approved entries help answer tickets from any org, so check that no names, companies, emails, hosts, IPs, IDs or secrets are left.</p>
+<div class="page-head">
+  <div>
+    <h1>Solutions library</h1>
+    <p>AI agents draft these entries from resolved tickets. Approved entries help answer tickets from any org.</p>
+  </div>
+</div>
+<p class="callout warn">{{template "icon" "alert"}}<span>Before approving, check that no names, companies, emails, hosts, IPs, IDs or secrets are left.</span></p>
 
-<h2>To review</h2>
+<h2 class="section-title">To review <span class="count">{{len .Data.Proposed}}</span></h2>
 {{range .Data.Proposed}}
-<article class="comment draft" id="solution{{.ID}}">
-  <header>
-    <span class="badge">AI draft</span> <strong>{{.AgentName}}</strong>
-    <span class="muted">{{date .CreatedAt}}{{with .SourceTicket}} · from <a href="/tickets/{{.}}">{{.}}</a>{{end}}</span>
-  </header>
-  <form method="post" action="/solutions/{{.ID}}/approve" class="body">
-    <label>Problem <textarea name="problem" required rows="3">{{.Problem}}</textarea></label>
-    <label>Solution <textarea name="solution" required>{{.Solution}}</textarea></label>
-    <p><button>Approve into the library</button></p>
-  </form>
-  <form method="post" action="/solutions/{{.ID}}/reject" class="body">
-    <button class="danger">Reject</button>
-  </form>
+<article class="msg draft" id="solution{{.ID}}">
+  {{template "avatar" (dict "Name" .AgentName "Kind" "ai")}}
+  <div class="bubble">
+    <header>
+      <span class="pill ai">{{template "icon" "sparkle"}}AI draft</span> <strong>{{.AgentName}}</strong>
+      <span class="muted">{{date .CreatedAt}}{{with .SourceTicket}} · from <a href="/tickets/{{.}}">{{.}}</a>{{end}}</span>
+    </header>
+    <form method="post" action="/solutions/{{.ID}}/approve" class="body">
+      <label>Problem <textarea name="problem" required rows="3">{{.Problem}}</textarea></label>
+      <label>Solution <textarea name="solution" required>{{.Solution}}</textarea></label>
+      <p class="actions"><button>{{template "icon" "check"}}Approve into the library</button><button class="secondary" form="reject-solution{{.ID}}">Reject</button></p>
+    </form>
+    <form method="post" action="/solutions/{{.ID}}/reject" id="reject-solution{{.ID}}" hidden></form>
+  </div>
 </article>
 {{else}}
-<p>Nothing to review.</p>
+<div class="panel"><div class="empty">{{template "icon" "check"}}<strong>Nothing to review</strong>New library drafts will show up here.</div></div>
 {{end}}
 
-<h2>Library</h2>
+<h2 class="section-title">Library <span class="count">{{len .Data.Approved}}</span></h2>
 {{range .Data.Approved}}
-<details class="card">
-  <summary>{{.Problem}}</summary>
-  <div class="body">{{markdown .Solution}}</div>
-  <p class="muted">Approved by {{.DecidedByName}}{{with .SourceTicket}} · from <a href="/tickets/{{.}}">{{.}}</a>{{end}}</p>
+<details class="panel">
+  <summary>{{template "icon" "book"}}{{.Problem}}</summary>
+  <div class="body">
+    {{markdown .Solution}}
+    <p class="muted">Approved by {{.DecidedByName}}{{with .SourceTicket}} · from <a href="/tickets/{{.}}">{{.}}</a>{{end}}</p>
+  </div>
 </details>
 {{else}}
-<p>The library is empty.</p>
+<div class="panel"><div class="empty">{{template "icon" "book"}}<strong>The library is empty</strong>Approved solutions are listed here.</div></div>
 {{end}}
 {{end}}

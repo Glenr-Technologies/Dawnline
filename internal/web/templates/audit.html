@@ -1,19 +1,26 @@
 {{/* Copyright 2026 The Dawnline Authors. SPDX-License-Identifier: Apache-2.0 */}}
 {{define "content"}}
-<h1>Audit log</h1>
+<div class="page-head">
+  <div>
+    <h1>Audit log</h1>
+    <p>Every change, who made it and through which channel. Newest first.</p>
+  </div>
+</div>
+<div class="panel table-wrap">
 <table>
   <thead><tr><th>When</th><th>Who</th><th>Action</th><th>Org</th><th>Ticket</th><th>Detail</th></tr></thead>
   <tbody>
   {{range .Data.Entries}}
     <tr>
-      <td>{{date .CreatedAt}}</td><td>{{.Actor}}</td><td><code>{{.Action}}</code></td>
+      <td class="muted nowrap">{{date .CreatedAt}}</td><td>{{.Actor}}</td><td><code>{{.Action}}</code></td>
       <td>{{with .OrgID}}{{.}}{{end}}</td><td>{{with .TicketID}}{{.}}{{end}}</td>
-      <td class="muted">{{range $k, $v := .Detail}}{{$k}}={{$v}} {{end}}</td>
+      <td class="muted wrap detail">{{range $k, $v := .Detail}}<span>{{$k}}=<code>{{$v}}</code></span> {{end}}</td>
     </tr>
   {{else}}
-    <tr><td colspan="6">Nothing recorded yet.</td></tr>
+    <tr><td colspan="6"><div class="empty">{{template "icon" "list"}}<strong>Nothing recorded yet</strong></div></td></tr>
   {{end}}
   </tbody>
 </table>
-{{with .Data.Next}}<p><a href="/admin/audit?before={{.}}">Older entries →</a></p>{{end}}
+</div>
+{{with .Data.Next}}<p><a class="button secondary" href="/admin/audit?before={{.}}">Older entries {{template "icon" "arrow-right"}}</a></p>{{end}}
 {{end}}

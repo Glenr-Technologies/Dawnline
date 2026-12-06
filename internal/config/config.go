@@ -167,6 +167,9 @@ func (c *Config) validate(r *reader) {
 	if !hexColor.MatchString(c.Brand.Color) {
 		r.fail("BRAND_COLOR must be a hex colour such as #3b5bdb")
 	}
+	if c.KnowledgeRefresh < time.Minute {
+		r.fail("KNOWLEDGE_REFRESH_INTERVAL must be at least 1m")
+	}
 	if c.AutoCloseDays < 1 {
 		r.fail("AUTO_CLOSE_DAYS must be at least 1")
 	}

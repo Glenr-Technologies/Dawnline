@@ -57,7 +57,7 @@ func TestMCPToolsDependOnRole(t *testing.T) {
 			t.Errorf("customer lacks %s", name)
 		}
 	}
-	for _, name := range []string{"propose_reply", "add_internal_note", "list_drafts", "search_org_history"} {
+	for _, name := range []string{"propose_reply", "add_internal_note", "list_drafts", "search_org_history", "search_knowledge", "propose_solution"} {
 		if slices.Contains(customer, name) {
 			t.Errorf("customer has %s", name)
 		}
@@ -65,7 +65,7 @@ func TestMCPToolsDependOnRole(t *testing.T) {
 	if !slices.Contains(agent, "list_drafts") {
 		t.Error("human agent lacks list_drafts")
 	}
-	for _, name := range []string{"propose_reply", "add_internal_note", "suggest_triage", "get_ticket"} {
+	for _, name := range []string{"propose_reply", "add_internal_note", "suggest_triage", "get_ticket", "search_knowledge", "propose_solution"} {
 		if !slices.Contains(bot, name) {
 			t.Errorf("AI agent lacks %s", name)
 		}

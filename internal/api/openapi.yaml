@@ -192,6 +192,59 @@ paths:
       responses:
         "201": { description: Suggestion stored }
         "404": { $ref: "#/components/responses/NotFound" }
+  /tickets/{ref}/solutions:
+    parameters:
+      - { $ref: "#/components/parameters/Ref" }
+    post:
+      summary: Propose a solutions library entry from a resolved ticket (AI agents only)
+      description: >-
+        A redaction pass removes names, emails, hosts, IPs, IDs and secrets first.
+        A human approves the entry in the web UI before any answer may use it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [problem, solution]
+              properties:
+                problem: { type: string }
+                solution: { type: string }
+      responses:
+        "201": { description: Entry proposed }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /knowledge:
+    get:
+      summary: Search documentation and the approved solutions library (staff and AI agents)
+      description: Neither holds other orgs' tickets. The source ticket of a library entry is shown to human agents only.
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Matching documents and library entries
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  documents:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        url: { type: string }
+                        title: { type: string }
+                        snippet: { type: string }
+                  solutions:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: integer }
+                        problem: { type: string }
+                        solution: { type: string }
+                        source_ticket: { type: string }
   /orgs/{id}/history:
     parameters:
       - { name: id, in: path, required: true, schema: { type: integer } }

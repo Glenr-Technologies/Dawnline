@@ -55,6 +55,8 @@ func (a *API) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/tickets/{ref}/drafts", a.authed(a.proposeDraft))
 	mux.HandleFunc("GET /api/v1/tickets/{ref}/drafts", a.authed(a.listDrafts))
 	mux.HandleFunc("POST /api/v1/tickets/{ref}/triage", a.authed(a.suggestTriage))
+	mux.HandleFunc("GET /api/v1/knowledge", a.authed(a.searchKnowledge))
+	mux.HandleFunc("POST /api/v1/tickets/{ref}/solutions", a.authed(a.proposeSolution))
 	// There is deliberately no route to approve a draft. Approval happens
 	// only in the web UI, so a human always reads the text first.
 }

@@ -5,8 +5,10 @@ package app
 
 import (
 	"context"
+	"net/http"
 	"time"
 
+	"github.com/glenr-technologies/dawnline/internal/knowledge"
 	"github.com/glenr-technologies/dawnline/internal/store"
 )
 
@@ -15,7 +17,38 @@ func (a *App) RunJobs(ctx context.Context) {
 	go a.every(ctx, time.Hour, "auto-close", a.autoClose)
 	go a.every(ctx, time.Hour, "session cleanup", a.cleanSessions)
 	go a.dispatcher.Run(ctx, 2*time.Second)
+	go a.knowledgeJob(ctx)
+	if a.assistant != nil {
+		go a.assistant.Run(ctx, 10*time.Second)
+	}
 	<-ctx.Done()
+}
+
+// RefreshKnowledge asks the knowledge job to fetch every source now.
+func (a *App) RefreshKnowledge() {
+	select {
+	case a.refresh <- struct{}{}:
+	default: // a refresh is already queued
+	}
+}
+
+// knowledgeJob fetches the knowledge sources on start, on schedule, and
+// when an admin asks.
+func (a *App) knowledgeJob(ctx context.Context) {
+	f := &knowledge.Fetcher{Client: &http.Client{Timeout: 30 * time.Second}}
+	tick := time.NewTicker(a.cfg.KnowledgeRefresh)
+	defer tick.Stop()
+	for {
+		if err := a.svc.RefreshKnowledge(ctx, f.Fetch); err != nil && ctx.Err() == nil {
+			a.log.Error("background job failed", "job", "knowledge refresh", "err", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		case <-a.refresh:
+		}
+	}
 }
 
 // every runs job now and then once per interval.

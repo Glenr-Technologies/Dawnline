@@ -36,6 +36,9 @@ type Server struct {
 	oidc  *auth.OIDC // nil in dev mode without an IdP
 	log   *slog.Logger
 	pages map[string]*template.Template
+
+	// RefreshKnowledge starts a fetch of the knowledge sources. Optional.
+	RefreshKnowledge func()
 }
 
 // New parses the templates and returns a Server.
@@ -93,6 +96,13 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /admin/webhooks/{id}/delete", s.signedIn(s.deleteWebhook))
 	mux.HandleFunc("POST /admin/deliveries/{id}/retry", s.signedIn(s.retryDelivery))
 	mux.HandleFunc("GET /admin/audit", s.signedIn(s.auditPage))
+	mux.HandleFunc("GET /admin/knowledge", s.signedIn(s.knowledgePage))
+	mux.HandleFunc("POST /admin/knowledge", s.signedIn(s.createSource))
+	mux.HandleFunc("POST /admin/knowledge/refresh", s.signedIn(s.refreshSources))
+	mux.HandleFunc("POST /admin/knowledge/{id}/delete", s.signedIn(s.deleteSource))
+	mux.HandleFunc("GET /solutions", s.signedIn(s.solutionsPage))
+	mux.HandleFunc("POST /solutions/{id}/approve", s.signedIn(s.approveSolution))
+	mux.HandleFunc("POST /solutions/{id}/reject", s.signedIn(s.rejectSolution))
 
 	mux.HandleFunc("GET /settings/tokens", s.signedIn(s.tokensPage))
 	mux.HandleFunc("POST /settings/tokens", s.signedIn(s.createToken))

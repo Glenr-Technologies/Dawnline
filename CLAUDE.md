@@ -35,7 +35,7 @@ Glenr runs the first installation, but this is a **product**: no Glenr-specific 
 The isolation test set-up is two orgs with two users each, plus an AI service account scoped to one org. It covers lists, search, direct URLs, the REST API, MCP tools, events, emails and AI retrieval. It must stay green.
 
 ## Stack: boring, small, one process
-- **Go** (latest stable), stdlib `net/http`, `html/template` and **htmx**. No SPA, no Node build, plain CSS.
+- **Go** (latest stable), stdlib `net/http`, `html/template`, plain CSS and a few lines of our own JS where it helps. No SPA, no JS libraries, no Node build.
 - **Postgres** with `pgx/v5`. Migrations with `goose`, embedded and run at startup behind an advisory lock. Full-text search with Postgres FTS.
 - **Auth:**
   - OIDC from the installation's IdP (`coreos/go-oidc`, `x/oauth2`): authorization code flow with PKCE, state and nonce.

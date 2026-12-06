@@ -4,8 +4,7 @@
 #
 # Fails if a source file lacks the Apache-2.0 licence header.
 set -eu
-missing=$(git ls-files '*.go' '*.sql' '*.sh' '*.html' '*.css' \
-  | grep -v '^internal/web/static/htmx' \
+missing=$(git ls-files '*.go' '*.sql' '*.sh' '*.html' '*.css' '*.js' \
   | xargs grep -L 'SPDX-License-Identifier: Apache-2.0' || true)
 if [ -n "$missing" ]; then
   echo "Missing licence header:"

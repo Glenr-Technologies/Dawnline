@@ -183,7 +183,7 @@ It does four things:
 
 ## 12. Architecture
 - **One Go binary, one instance in v1.** It contains:
-  - the web UI (server-rendered pages with htmx)
+  - the web UI (server-rendered pages; one small JS file adds live filtering)
   - the REST API and the MCP server
   - auth
   - the event dispatcher

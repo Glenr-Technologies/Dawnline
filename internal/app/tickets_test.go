@@ -4,6 +4,7 @@
 package app
 
 import (
+	"io"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -142,5 +143,31 @@ func TestBadBearerTokenIsRejected(t *testing.T) {
 	bad := &client{t: t, base: f.srv.URL, http: &http.Client{}, token: "dla_nope"}
 	if code, _ := bad.api("GET", "/api/v1/tickets", nil); code != http.StatusUnauthorized {
 		t.Errorf("bad token = %d, want 401", code)
+	}
+}
+
+// The live filter script asks for just the ticket rows with X-Partial.
+func TestTicketListPartial(t *testing.T) {
+	f := newFixture(t)
+	f.alice.createTicket("Acme printer jam")
+
+	req, _ := http.NewRequest("GET", f.alice.base+"/tickets?status=all", nil)
+	req.Header.Set("X-Partial", "true")
+	res, err := f.alice.http.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	body, _ := io.ReadAll(res.Body)
+	if !strings.Contains(string(body), "Acme printer jam") {
+		t.Error("partial is missing the ticket")
+	}
+	if strings.Contains(string(body), "<html") {
+		t.Error("partial includes the full page layout")
+	}
+
+	_, page := f.alice.get("/tickets?status=all")
+	if !strings.Contains(page, `src="/static/filter.js"`) || !strings.Contains(page, `data-live="ticket-list"`) {
+		t.Error("full page does not wire up the live filter")
 	}
 }

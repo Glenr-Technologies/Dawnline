@@ -39,6 +39,7 @@ func TestPrefixFromName(t *testing.T) {
 		"":                 "ORG",
 		"X":                "ORG",
 		"  Wayne  Test   ": "WAYNE",
+		"Suck Less Ltd":    "ORG",
 	} {
 		if got := store.PrefixFromName(name); got != want {
 			t.Errorf("PrefixFromName(%q) = %s, want %s", name, got, want)
@@ -59,6 +60,11 @@ func TestPrefixRules(t *testing.T) {
 		_, err := svc.CreateOrg(ctx, seed.Ada, "Bad", bad)
 		invalid(err, "2 to 10 letters")
 	}
+	for _, bad := range []string{"FUK", "n1ga"} {
+		_, err := svc.CreateOrg(ctx, seed.Ada, "Bad", bad)
+		invalid(err, "isn't allowed")
+	}
+	invalid(svc.SetTicketPrefix(ctx, seed.Ada, seed.Acme, "SUCK"), "isn't allowed")
 	_, err := svc.CreateOrg(ctx, seed.Ada, "Another", "globex")
 	invalid(err, "already uses the prefix GLOBEX")
 

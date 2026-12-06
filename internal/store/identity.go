@@ -237,7 +237,8 @@ func (t *Tx) freePrefix(ctx context.Context, name string) (string, error) {
 }
 
 // PrefixFromName suggests a ticket prefix: the first word's letters,
-// upper-cased, at most six. It does not check that the prefix is free.
+// upper-cased, at most six, or ORG when that is too short or offensive.
+// It does not check that the prefix is free.
 func PrefixFromName(name string) string {
 	word, _, _ := strings.Cut(strings.TrimSpace(name), " ")
 	var b strings.Builder
@@ -246,7 +247,7 @@ func PrefixFromName(name string) string {
 			b.WriteRune(r)
 		}
 	}
-	if b.Len() < 2 {
+	if b.Len() < 2 || OffensivePrefix(b.String()) {
 		return "ORG"
 	}
 	return b.String()

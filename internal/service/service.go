@@ -83,8 +83,10 @@ func (s *Service) CreateOrg(ctx context.Context, p store.Principal, name, prefix
 		return store.Org{}, invalid("Org name is required.")
 	}
 	prefix = strings.ToUpper(strings.TrimSpace(prefix))
-	if prefix != "" && !validPrefix.MatchString(prefix) {
-		return store.Org{}, errBadPrefix
+	if prefix != "" {
+		if err := checkPrefix(prefix); err != nil {
+			return store.Org{}, err
+		}
 	}
 	var org store.Org
 	err := s.store.Tx(ctx, p, func(tx *store.Tx) error {
@@ -101,7 +103,15 @@ func (s *Service) CreateOrg(ctx context.Context, p store.Principal, name, prefix
 // starting with a letter.
 var validPrefix = regexp.MustCompile(`^[A-Z][A-Z0-9]{1,9}$`)
 
-var errBadPrefix = invalid("The ticket prefix must be 2 to 10 letters or digits and start with a letter.")
+func checkPrefix(prefix string) error {
+	if !validPrefix.MatchString(prefix) {
+		return invalid("The ticket prefix must be 2 to 10 letters or digits and start with a letter.")
+	}
+	if store.OffensivePrefix(prefix) {
+		return invalid("That ticket prefix isn't allowed. Choose another.")
+	}
+	return nil
+}
 
 func prefixError(err error, prefix string) error {
 	if errors.Is(err, store.ErrPrefixTaken) {
@@ -118,8 +128,8 @@ func (s *Service) SetTicketPrefix(ctx context.Context, p store.Principal, orgID 
 		return ErrForbidden
 	}
 	prefix = strings.ToUpper(strings.TrimSpace(prefix))
-	if !validPrefix.MatchString(prefix) {
-		return errBadPrefix
+	if err := checkPrefix(prefix); err != nil {
+		return err
 	}
 	return s.store.Tx(ctx, p, func(tx *store.Tx) error {
 		org, err := tx.GetOrg(ctx, orgID)

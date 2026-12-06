@@ -1,0 +1,38 @@
+{{/* Copyright 2026 The Dawnline Authors. SPDX-License-Identifier: Apache-2.0 */}}
+{{define "content"}}
+<h1>New ticket</h1>
+<form method="post" action="/tickets" class="card">
+  {{with .Data.FollowUp}}
+  <input type="hidden" name="follow_up" value="{{.}}">
+  <p class="muted">Follow-up to {{ref .}}.</p>
+  {{end}}
+  {{if gt (len .Data.Orgs) 1}}
+  <label>Org
+    <select name="org" required>
+      {{$sel := .Data.Org}}
+      {{range .Data.Orgs}}<option value="{{.ID}}" {{if eq $sel (printf "%d" .ID)}}selected{{end}}>{{.Name}}</option>{{end}}
+    </select>
+  </label>
+  {{else}}{{range .Data.Orgs}}<input type="hidden" name="org" value="{{.ID}}">{{end}}{{end}}
+  <div class="row">
+    <label>Type
+      <select name="type">
+        <option value="question">Question</option>
+        <option value="incident">Incident: something is broken</option>
+        <option value="request">Request: please do something</option>
+      </select>
+    </label>
+    <label>Priority
+      <select name="priority">
+        <option value="P1">P1: production down, no workaround</option>
+        <option value="P2">P2: major impact, workaround is hard</option>
+        <option value="P3" selected>P3: minor impact</option>
+        <option value="P4">P4: question or nice to have</option>
+      </select>
+    </label>
+  </div>
+  <label>Title <input name="title" required maxlength="200"></label>
+  <label>Description <textarea name="description" required placeholder="What happened, what you expected, and any steps to reproduce. Markdown works."></textarea></label>
+  <button>Create ticket</button>
+</form>
+{{end}}

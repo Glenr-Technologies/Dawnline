@@ -1,0 +1,21 @@
+{{/* Copyright 2026 The Dawnline Authors. SPDX-License-Identifier: Apache-2.0 */}}
+{{define "content"}}
+<h1>Orgs</h1>
+{{if not .Data.Manual}}<p class="muted">Org membership comes from the identity provider. Changes made here are replaced at each sign-in.</p>{{end}}
+<table>
+  <thead><tr><th>Name</th><th>IdP ID</th><th>Created</th></tr></thead>
+  <tbody>
+  {{range .Data.Orgs}}
+    <tr><td><a href="/admin/orgs/{{.ID}}">{{.Name}}</a></td><td>{{with .ExternalID}}{{.}}{{end}}</td><td>{{date .CreatedAt}}</td></tr>
+  {{else}}
+    <tr><td colspan="3">No orgs yet.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+{{if .P.IsAdmin}}
+<form method="post" action="/admin/orgs" class="card row">
+  <label>New org <input name="name" required></label>
+  <button>Create</button>
+</form>
+{{end}}
+{{end}}

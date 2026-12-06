@@ -42,6 +42,9 @@ It does four things:
 - **C6.** Create, list and revoke personal API tokens scoped to one org.
 - **C7.** Connect an AI tool through MCP and create or read tickets from it.
 - **C8.** Get an email on agent replies and status changes, if SMTP is set.
+  - Status emails go out for resolved and closed. Other status changes follow a reply, which already sends one.
+  - Each email goes to one person. Someone who leaves an org gets no more mail about its tickets.
+  - A new AI draft emails the ticket's assignee. An unassigned draft waits on the Drafts page.
 
 ### Human agent
 - **H1.** Work a queue across all orgs: unassigned first, then by priority, then by age. Filters and search.
@@ -118,7 +121,7 @@ It does four things:
 - **Comment kinds:**
   - `public`: from a customer, or an approved agent reply.
   - `internal`: agents and AI agents only.
-  - `draft`: an AI proposal that is never visible to customers.
+- **Drafts** are AI proposals, kept in their own table, never visible to customers. An approved draft becomes a `public` comment that links back to it.
 - **Draft lifecycle:** proposed → approved (published as a new public comment, recording the approver and the diff between the original and published text) | rejected (with a reason, which sends a `draft.rejected` event back to the agent) | superseded.
 - **Auto-send:** the data model has a per-org, per-ticket-type policy. It stays off in v1, and nothing auto-sends.
 
@@ -139,7 +142,7 @@ It does four things:
   - `solution.proposed`, `solution.approved`
 
 ## 9. Knowledge for AI answers
-1. **Knowledge sources** are set per installation: a sitemap, a list of URLs, or a Git repo of markdown. They're fetched on a schedule and indexed with Postgres full-text search. Glenr's installation indexes Glenr documentation.
+1. **Knowledge sources** are set per installation: a sitemap, a list of URLs, or a `.tar.gz` archive of markdown (such as a Git host's tarball of a docs repo, so the image needs no `git`). They're fetched on a schedule and indexed with Postgres full-text search. The fetcher stays on each source's host: it skips sitemap links to other hosts and refuses redirects to them. Glenr's installation indexes Glenr documentation.
 2. **Same-org history:** the raw past tickets of the org asking. Never another org's.
 3. **Solutions library:** the only knowledge that crosses orgs.
    - An entry is drafted from a resolved ticket as a generic problem and solution, with no names, org names, emails, hostnames, IPs, IDs or secrets.
@@ -157,6 +160,8 @@ It does four things:
   - Questions: drafts an answer with its sources cited.
   - Incidents: writes a summary as an internal note, plus a triage suggestion.
   - Resolved tickets: drafts the solution-library entry.
+  - It runs as a built-in service account. An admin can disable that account to stop it.
+  - A question with no matching sources gets an internal note instead of a draft, so the model never answers from nothing.
 - **What it doesn't do:** deep investigation (reading logs, metrics or deploy state). That belongs to external agents the installation wires up. Glenr builds its own.
 
 ## 11. APIs
@@ -164,7 +169,7 @@ It does four things:
 - **MCP server:** Streamable HTTP at `/mcp`. The tools offered depend on the caller's role.
   - **Customer:** `list_orgs`, `list_tickets`, `get_ticket`, `create_ticket`, `add_reply`, `reopen_ticket`, `list_announcements`.
   - **AI agent:** `get_ticket`, `search_org_history`, `search_knowledge`, `add_internal_note`, `propose_reply`, `suggest_triage`, `propose_solution`.
-  - **Human agent:** the customer tools across all orgs, plus `list_drafts` (read-only). Approving a draft happens only in the UI, so a human always looks at it.
+  - **Human agent:** the customer tools across all orgs, except `add_reply`, plus `list_drafts` (read-only). A staff member's personal or OAuth token is how an AI client acts for them, so it can read, create tickets and reopen them, but a reply that customers see is written in the web UI. The REST API refuses those replies too. Approving a draft happens only in the UI, so a human always looks at it. The audit log records which token or OAuth app made each change.
 - **Authentication for the API and MCP:**
   - **OAuth 2.1, following the MCP authorization spec.** The portal is the authorization server for its own API and hands login off to the installation's IdP. It supports PKCE, dynamic client registration and protected-resource metadata.
   - **Personal API tokens.** Each token is scoped to one org, has an expiry, can be revoked, and is stored hashed.

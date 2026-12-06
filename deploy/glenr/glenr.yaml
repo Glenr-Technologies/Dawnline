@@ -1,0 +1,32 @@
+# Dawnline on Glenr: Glenr's customer and partner support portal.
+# One resource set: the portal image and a managed Postgres. See docs/GLENR.md.
+#
+# Upgrading = change the image tag below in a PR. The portal migrates its
+# database when it starts (behind an advisory lock), so there is no
+# `release:` command.
+#
+# The image is distroless and has no shell, so there is no `sh -c` wrapper.
+# The portal fills in ${DB_URL} in DATABASE_URL itself.
+resources:
+  # The portal: UI, REST API, MCP, webhooks, mail and the optional assistant,
+  # all in one process. Background jobs run in this process, so keep exactly
+  # one replica (values/production.yaml).
+  - name: web
+    kind: service
+    expose: public
+    port: 8080
+    image: ghcr.io/glenr-technologies/dawnline:v1.0.0
+    connects: [db]
+    env:
+      APP_ENV: production
+      DATABASE_URL: "${DB_URL}"
+      # Glenr terminates TLS in front of the portal. VERIFY against Glenr's pod network.
+      TRUSTED_PROXIES: "10.0.0.0/8"
+
+  # Managed PostgreSQL 18, backed up by Glenr. Tickets, comments and the
+  # audit log live here; there is no disk to back up.
+  - name: db
+    kind: postgres
+    size: small
+    storage: 10
+    version: 18

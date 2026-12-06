@@ -1,0 +1,37 @@
+{{/* Copyright 2026 The Dawnline Authors. SPDX-License-Identifier: Apache-2.0 */}}
+{{define "layout"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="htmx-config" content='{"includeIndicatorStyles": false}'>
+<title>{{.Title}} · {{.Brand.Name}}</title>
+<link rel="stylesheet" href="/static/brand.css">
+<link rel="stylesheet" href="/brand-colour.css">
+<script src="/static/htmx.min.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/">{{if .Brand.LogoURL}}<img src="{{.Brand.LogoURL}}" alt="">{{end}}{{.Brand.Name}}</a>
+  {{if .P.UserID}}
+  <nav>
+    <a href="/tickets">Tickets</a>
+    <a href="/announcements">Announcements</a>
+    {{block "nav" .}}{{end}}
+    {{if .P.IsHumanAgent}}<a href="/drafts">Drafts</a> <a href="/solutions">Solutions</a> <a href="/admin/orgs">Orgs</a>{{end}}
+    {{if .P.IsAdmin}}<a href="/admin/agents">AI agents</a> <a href="/admin/webhooks">Webhooks</a> <a href="/admin/knowledge">AI knowledge</a> <a href="/admin/audit">Audit log</a>{{end}}
+    <a href="/settings/tokens">API tokens</a>
+    <form method="post" action="/logout" class="inline"><button class="link">Sign out</button></form>
+  </nav>
+  {{end}}
+</header>
+{{range .Banners}}
+<div class="banner {{.Kind}}" role="alert"><strong>{{.Title}}</strong> <a href="/announcements#a{{.ID}}">Details</a></div>
+{{end}}
+<main>
+  {{with .Flash}}<p class="flash" role="status">{{.}}</p>{{end}}
+  {{template "content" .}}
+</main>
+</body>
+</html>
+{{end}}

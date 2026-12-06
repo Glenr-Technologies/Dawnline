@@ -1,0 +1,73 @@
+{{/* Copyright 2026 The Dawnline Authors. SPDX-License-Identifier: Apache-2.0 */}}
+{{define "content"}}
+<div class="row spread">
+  <h1>{{if .P.IsHumanAgent}}Queue{{else}}Tickets{{end}}</h1>
+  <a class="button" href="/tickets/new">New ticket</a>
+</div>
+{{$f := .Data.Form}}
+<form class="filters row" method="get" action="/tickets"
+      hx-get="/tickets" hx-target="#ticket-list" hx-push-url="true"
+      hx-trigger="change, input changed delay:300ms from:input[name=q]">
+  <label>Search <input name="q" type="search" value="{{$f.q}}" placeholder="Words in the title or description"></label>
+  <label>Status
+    <select name="status">
+      <option value="active" {{if eq $f.status "active"}}selected{{end}}>Active</option>
+      <option value="resolved" {{if eq $f.status "resolved"}}selected{{end}}>Resolved</option>
+      <option value="closed" {{if eq $f.status "closed"}}selected{{end}}>Closed</option>
+      <option value="all" {{if eq $f.status "all"}}selected{{end}}>All</option>
+    </select>
+  </label>
+  {{if gt (len .Data.Orgs) 1}}
+  <label>Org
+    <select name="org">
+      <option value="">All orgs</option>
+      {{range .Data.Orgs}}<option value="{{.ID}}" {{if eq $f.org (printf "%d" .ID)}}selected{{end}}>{{.Name}}</option>{{end}}
+    </select>
+  </label>
+  {{end}}
+  {{if .P.IsHumanAgent}}
+  <label>Assignee
+    <select name="assignee">
+      <option value="">Anyone</option>
+      <option value="me" {{if eq $f.assignee "me"}}selected{{end}}>Me</option>
+      <option value="unassigned" {{if eq $f.assignee "unassigned"}}selected{{end}}>Unassigned</option>
+    </select>
+  </label>
+  {{end}}
+  <label>Type
+    <select name="type">
+      <option value="">Any</option>
+      {{range .Data.Types}}<option value="{{.}}" {{if eq $f.type .}}selected{{end}}>{{.}}</option>{{end}}
+    </select>
+  </label>
+  <label>Priority
+    <select name="priority">
+      <option value="">Any</option>
+      {{range .Data.Priorities}}<option {{if eq $f.priority .}}selected{{end}}>{{.}}</option>{{end}}
+    </select>
+  </label>
+  <noscript><button>Filter</button></noscript>
+</form>
+<div id="ticket-list">{{template "partial" .}}</div>
+{{end}}
+
+{{define "partial"}}
+<table>
+  <thead><tr><th>Ticket</th><th>Title</th><th>Org</th><th>Priority</th><th>Status</th><th>Assignee</th><th>Updated</th></tr></thead>
+  <tbody>
+  {{range .Data.Tickets}}
+    <tr>
+      <td><a href="/tickets/{{ref .Number}}">{{ref .Number}}</a></td>
+      <td>{{.Title}}<br><span class="muted">{{.Type}} · {{.RequesterName}}</span></td>
+      <td>{{.OrgName}}</td>
+      <td><span class="badge {{lower .Priority}}">{{.Priority}}</span></td>
+      <td>{{status .Status}}</td>
+      <td>{{with .AssigneeName}}{{.}}{{else}}<span class="muted">Unassigned</span>{{end}}</td>
+      <td>{{date .UpdatedAt}}</td>
+    </tr>
+  {{else}}
+    <tr><td colspan="7">No tickets match.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+{{end}}

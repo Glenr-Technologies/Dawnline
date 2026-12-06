@@ -55,6 +55,7 @@ func TestLoadRejectsBadConfig(t *testing.T) {
 		{"bad org source", map[string]string{"ORG_SOURCE": "scim"}, "ORG_SOURCE"},
 		{"smtp without from", map[string]string{"SMTP_HOST": "mail.example.com"}, "SMTP_FROM"},
 		{"assistant without provider", map[string]string{"ASSISTANT_ENABLED": "true"}, "LLM_PROVIDER"},
+		{"bad colour", map[string]string{"BRAND_COLOR": "red;}"}, "BRAND_COLOR"},
 		{"bad duration", map[string]string{"SESSION_MAX_AGE": "soon"}, "SESSION_MAX_AGE"},
 	}
 	for _, tt := range tests {
@@ -88,5 +89,29 @@ func TestTrustedProxies(t *testing.T) {
 	}
 	if len(c.TrustedProxies) != 2 {
 		t.Fatalf("got %v", c.TrustedProxies)
+	}
+}
+
+func TestDatabaseURLExpandsVariables(t *testing.T) {
+	m := base()
+	m["DATABASE_URL"] = "${DB_URL}"
+	m["DB_URL"] = "postgres://app:pa$$word@db:5432/portal"
+	c, err := Load(env(m))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.DatabaseURL != m["DB_URL"] {
+		t.Errorf("DatabaseURL = %q", c.DatabaseURL)
+	}
+
+	// A bare $ stays as it is.
+	m["DATABASE_URL"] = "postgres://app:pa$word@db/portal"
+	if c, _ := Load(env(m)); c.DatabaseURL != m["DATABASE_URL"] {
+		t.Errorf("DatabaseURL = %q", c.DatabaseURL)
+	}
+
+	m["DATABASE_URL"] = "${MISSING}"
+	if _, err := Load(env(m)); err == nil || !strings.Contains(err.Error(), "MISSING") {
+		t.Errorf("want an error naming MISSING, got %v", err)
 	}
 }

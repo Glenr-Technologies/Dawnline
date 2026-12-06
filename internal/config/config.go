@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/netip"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -91,7 +92,7 @@ func Load(getenv func(string) string) (*Config, error) {
 		Env:           r.str("APP_ENV", "development"),
 		DevMode:       r.bool("DEV_MODE"),
 		Port:          r.str("PORT", "8080"),
-		DatabaseURL:   r.required("DATABASE_URL"),
+		DatabaseURL:   r.expand(r.required("DATABASE_URL")),
 		TicketPrefix:  r.str("TICKET_PREFIX", "SUP"),
 		AutoCloseDays: r.int("AUTO_CLOSE_DAYS", 7),
 		SessionMaxAge: r.duration("SESSION_MAX_AGE", 8*time.Hour),
@@ -163,6 +164,12 @@ func (c *Config) validate(r *reader) {
 	if c.OrgSource != "claim" && c.OrgSource != "manual" {
 		r.fail("ORG_SOURCE must be claim or manual")
 	}
+	if !hexColor.MatchString(c.Brand.Color) {
+		r.fail("BRAND_COLOR must be a hex colour such as #3b5bdb")
+	}
+	if c.KnowledgeRefresh < time.Minute {
+		r.fail("KNOWLEDGE_REFRESH_INTERVAL must be at least 1m")
+	}
 	if c.AutoCloseDays < 1 {
 		r.fail("AUTO_CLOSE_DAYS must be at least 1")
 	}
@@ -184,6 +191,25 @@ func (c *Config) validate(r *reader) {
 		}
 	}
 }
+
+// varRef matches ${NAME}. A bare $ is left alone, so passwords may hold one.
+var varRef = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)\}`)
+
+// expand fills in ${NAME} from other variables. Platforms that hand out
+// the database address in their own variables, such as DB_URL, can set
+// DATABASE_URL=${DB_URL}. The image has no shell to do this for them.
+func (r *reader) expand(v string) string {
+	return varRef.ReplaceAllStringFunc(v, func(m string) string {
+		name := varRef.FindStringSubmatch(m)[1]
+		val := r.getenv(name)
+		if val == "" {
+			r.fail("%s is empty, but DATABASE_URL refers to it", name)
+		}
+		return val
+	})
+}
+
+var hexColor = regexp.MustCompile(`^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$`)
 
 // reader collects every config error so the user sees them all at once.
 type reader struct {

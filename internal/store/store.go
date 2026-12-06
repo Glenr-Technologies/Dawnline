@@ -119,3 +119,28 @@ func pgArray(ids []int64) string {
 	}
 	return "{" + strings.Join(parts, ",") + "}"
 }
+
+// orgFilter returns a condition that limits col to the caller's orgs.
+func (t *Tx) orgFilter(q *query, col string) string {
+	if t.p.AllOrgs {
+		return "true"
+	}
+	return col + " = ANY(" + q.arg(t.p.OrgIDs) + ")"
+}
+
+// query collects positional arguments while a statement is built.
+type query struct {
+	args []any
+}
+
+func (q *query) arg(v any) string {
+	q.args = append(q.args, v)
+	return "$" + strconv.Itoa(len(q.args))
+}
+
+func notFound(err error) error {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
+	return err
+}

@@ -1,0 +1,403 @@
+# Copyright 2026 The Dawnline Authors
+# SPDX-License-Identifier: Apache-2.0
+openapi: 3.1.0
+info:
+  title: Dawnline support portal API
+  version: "1"
+  description: |
+    Org-scoped support tickets. A caller sees exactly what they would see in
+    the web UI. Anything outside the caller's orgs returns 404.
+servers:
+  - url: /api/v1
+security:
+  - bearer: []
+  - session: []
+paths:
+  /orgs:
+    get:
+      summary: List the orgs the caller belongs to
+      responses:
+        "200":
+          description: Orgs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  orgs: { type: array, items: { $ref: "#/components/schemas/Org" } }
+  /tickets:
+    get:
+      summary: List tickets
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [active, resolved, closed, all], default: active } }
+        - { name: org, in: query, schema: { type: integer } }
+        - { name: q, in: query, description: Full-text search, schema: { type: string } }
+        - { name: type, in: query, schema: { $ref: "#/components/schemas/TicketType" } }
+        - { name: priority, in: query, schema: { $ref: "#/components/schemas/Priority" } }
+        - { name: limit, in: query, schema: { type: integer, maximum: 500, default: 100 } }
+      responses:
+        "200":
+          description: Tickets
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  tickets: { type: array, items: { $ref: "#/components/schemas/Ticket" } }
+    post:
+      summary: Create a ticket
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewTicket" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Ticket" }
+        "400": { $ref: "#/components/responses/Invalid" }
+  /tickets/{ref}:
+    parameters:
+      - { $ref: "#/components/parameters/Ref" }
+    get:
+      summary: Get a ticket with its thread
+      responses:
+        "200":
+          description: Ticket
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Ticket" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /tickets/{ref}/replies:
+    parameters:
+      - { $ref: "#/components/parameters/Ref" }
+    post:
+      summary: Reply on a ticket
+      description: A customer reply moves a waiting ticket to open and reopens a resolved one. Staff calling with a personal or OAuth token get 403; staff reply in the web UI.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: { type: string, description: Markdown }
+      responses:
+        "201":
+          description: Reply added
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Comment" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /tickets/{ref}/reopen:
+    parameters:
+      - { $ref: "#/components/parameters/Ref" }
+    post:
+      summary: Reopen a resolved ticket
+      responses:
+        "204": { description: Reopened }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /announcements:
+    get:
+      summary: List announcements meant for the caller's orgs
+      responses:
+        "200":
+          description: Newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  announcements: { type: array, items: { $ref: "#/components/schemas/Announcement" } }
+  /tickets/{ref}/notes:
+    parameters:
+      - { $ref: "#/components/parameters/Ref" }
+    post:
+      summary: Add an internal note (agents and AI agents only)
+      description: Customers never see internal notes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: { type: string }
+      responses:
+        "201":
+          description: Note added
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Comment" }
+        "403": { description: Customers can't add notes. }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /tickets/{ref}/drafts:
+    parameters:
+      - { $ref: "#/components/parameters/Ref" }
+    post:
+      summary: Propose a reply draft (AI agents only)
+      description: |
+        The draft waits for a human agent, who approves, edits or rejects it in the
+        web UI. There is no API to approve a draft. A newer draft supersedes older ones.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: { type: string, description: Markdown. Cite your sources. }
+      responses:
+        "201":
+          description: Draft stored
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Draft" }
+        "403": { description: Only AI agents propose drafts. }
+        "404": { $ref: "#/components/responses/NotFound" }
+    get:
+      summary: List a ticket's drafts, with decisions and rejection reasons (staff only)
+      responses:
+        "200":
+          description: Drafts, oldest first
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  drafts: { type: array, items: { $ref: "#/components/schemas/Draft" } }
+  /tickets/{ref}/triage:
+    parameters:
+      - { $ref: "#/components/parameters/Ref" }
+    post:
+      summary: Suggest priority, type and a summary (AI agents only)
+      description: A human applies or dismisses the suggestion with one click.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                priority: { $ref: "#/components/schemas/Priority" }
+                type: { $ref: "#/components/schemas/TicketType" }
+                summary: { type: string, maxLength: 2000 }
+      responses:
+        "201": { description: Suggestion stored }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /tickets/{ref}/solutions:
+    parameters:
+      - { $ref: "#/components/parameters/Ref" }
+    post:
+      summary: Propose a solutions library entry from a resolved ticket (AI agents only)
+      description: >-
+        A redaction pass removes names, emails, hosts, IPs, IDs and secrets first.
+        A human approves the entry in the web UI before any answer may use it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [problem, solution]
+              properties:
+                problem: { type: string }
+                solution: { type: string }
+      responses:
+        "201": { description: Entry proposed }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /knowledge:
+    get:
+      summary: Search documentation and the approved solutions library (staff and AI agents)
+      description: Neither holds other orgs' tickets. The source ticket of a library entry is shown to human agents only.
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Matching documents and library entries
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  documents:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        url: { type: string }
+                        title: { type: string }
+                        snippet: { type: string }
+                  solutions:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: integer }
+                        problem: { type: string }
+                        solution: { type: string }
+                        source_ticket: { type: string }
+  /orgs/{id}/history:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: Search one org's past tickets (agents and AI agents only)
+      description: AI context for a ticket in org X may only come from org X. Orgs outside the caller's scope return 404.
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: Up to 20 matching tickets
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  tickets: { type: array, items: { $ref: "#/components/schemas/Ticket" } }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /events:
+    get:
+      summary: Pull events (AI agents and admins)
+      description: For agents that can't receive webhooks. Events carry IDs and metadata only, never ticket text.
+      parameters:
+        - { name: after, in: query, description: Cursor from the previous call's next field, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, maximum: 500, default: 100 } }
+      responses:
+        "200":
+          description: Events in order
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  events: { type: array, items: { $ref: "#/components/schemas/CloudEvent" } }
+                  next: { type: string }
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: A personal API token, an agent service-account token, or an OAuth access token.
+    session:
+      type: apiKey
+      in: cookie
+      name: __Host-session
+  parameters:
+    Ref:
+      name: ref
+      in: path
+      required: true
+      description: Ticket reference such as SUP-42, or just 42.
+      schema: { type: string }
+  responses:
+    NotFound:
+      description: The ticket does not exist or is outside the caller's orgs.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Invalid:
+      description: The input is not valid.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    Error:
+      type: object
+      properties:
+        error: { type: string }
+    Org:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+    TicketType:
+      type: string
+      enum: [question, incident, request]
+    Priority:
+      type: string
+      enum: [P1, P2, P3, P4]
+    NewTicket:
+      type: object
+      required: [title, description, type, priority]
+      properties:
+        org: { type: integer, description: Required when the caller belongs to more than one org. }
+        title: { type: string, maxLength: 200 }
+        description: { type: string, description: Markdown }
+        type: { $ref: "#/components/schemas/TicketType" }
+        priority: { $ref: "#/components/schemas/Priority" }
+        follow_up_of: { type: string, description: Reference of a closed ticket this follows. }
+    Ticket:
+      type: object
+      properties:
+        ref: { type: string }
+        org: { $ref: "#/components/schemas/Org" }
+        title: { type: string }
+        description: { type: string }
+        type: { $ref: "#/components/schemas/TicketType" }
+        priority: { $ref: "#/components/schemas/Priority" }
+        status: { type: string, enum: [new, open, waiting, resolved, closed] }
+        source: { type: string, enum: [ui, api, mcp] }
+        requester: { type: string }
+        assignee: { type: string }
+        follow_up_of: { type: string }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        resolved_at: { type: string, format: date-time }
+        closed_at: { type: string, format: date-time }
+        comments: { type: array, items: { $ref: "#/components/schemas/Comment" } }
+    Comment:
+      type: object
+      properties:
+        id: { type: integer }
+        kind: { type: string, enum: [public, internal], description: Customers only ever see public. }
+        body: { type: string }
+        author: { type: string }
+        staff: { type: boolean }
+        reviewed_by: { type: string, description: Set when the reply was an AI draft approved by this person. }
+        created_at: { type: string, format: date-time }
+    Announcement:
+      type: object
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        body: { type: string, description: Markdown }
+        kind: { type: string, enum: [info, maintenance, incident] }
+        banner_until: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+    CloudEvent:
+      type: object
+      description: CloudEvents 1.0. Webhook deliveries use the same shape, with webhook-id, webhook-timestamp and webhook-signature headers.
+      properties:
+        specversion: { type: string, const: "1.0" }
+        id: { type: string }
+        source: { type: string }
+        type:
+          type: string
+          enum: [ticket.created, ticket.updated, ticket.status_changed, comment.created, draft.proposed, draft.approved, draft.rejected, announcement.published, solution.proposed, solution.approved]
+        subject: { type: string, description: Ticket reference, when there is one. }
+        time: { type: string, format: date-time }
+        datacontenttype: { type: string }
+        data:
+          type: object
+          description: IDs and metadata such as ticket_id, ticket_ref, org_id, ticket_type, priority, status and links. Never ticket text.
+    Draft:
+      type: object
+      properties:
+        id: { type: integer }
+        ticket: { type: string }
+        body: { type: string }
+        status: { type: string, enum: [proposed, approved, rejected, superseded] }
+        agent: { type: string }
+        decided_by: { type: string }
+        decided_at: { type: string, format: date-time }
+        reason: { type: string, description: Why a human rejected it. }
+        published_body: { type: string, description: What was sent, after any human edits. }
+        created_at: { type: string, format: date-time }

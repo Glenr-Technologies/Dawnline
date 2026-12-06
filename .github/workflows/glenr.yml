@@ -1,0 +1,59 @@
+# Copyright 2026 The Dawnline Authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Checks the Glenr deploy files the way internal-support checks its own:
+# image rows only, pinned tags, no bare resource names as hostnames.
+name: glenr
+
+on:
+  pull_request:
+    paths: ["deploy/glenr/**", ".github/workflows/glenr.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  config:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: deploy/glenr
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --disable-pip-version-check 'PyYAML==6.0.2'
+      - name: Check glenr.yaml and values files
+        run: |
+          python3 - <<'PY'
+          import glob, re, yaml
+          doc = yaml.safe_load(open("glenr.yaml"))
+          assert list(doc) == ["resources"], "root key must be resources"
+          rows = doc["resources"]
+          names = [r["name"] for r in rows]
+          assert len(names) == len(set(names)), "duplicate resource names"
+          for r in rows:
+              assert re.fullmatch(r"[a-z](?:[a-z0-9]|-(?=[a-z0-9])){1,19}", r["name"]), r["name"]
+              for c in r.get("connects", []):
+                  assert c in names, f"{r['name']} connects to unknown {c}"
+              if r.get("kind") == "postgres":
+                  continue
+              assert ":" in r["image"] and not r["image"].endswith(":latest"), f"{r['name']}: pin a version tag"
+              assert "release" not in r, "the portal migrates at start; no release command"
+              for k, v in (r.get("env") or {}).items():
+                  assert re.fullmatch(r"[A-Z_][A-Z0-9_]*", k) and not k.startswith(("GLENR_", "OTEL_")), k
+                  assert isinstance(v, str), f"{k} must be a quoted string"
+                  for n in names:
+                      assert not re.search(rf"(^|//|@){re.escape(n)}(:|/|$)", v), f"{k} uses bare host {n}"
+          for path in glob.glob("values/*.yaml"):
+              v = yaml.safe_load(open(path))
+              assert v.get("glenr") == "values/v1", f"{path}: glenr: values/v1"
+              assert v.get("environment") + ".yaml" == path.split("/")[-1], f"{path}: environment must match file name"
+              for app, cfg in (v.get("apps") or {}).items():
+                  assert app in names, f"{path}: unknown resource {app}"
+              assert v["apps"]["web"]["values"]["replicas"] == 1, "background jobs need exactly one replica"
+              for k in (v.get("variables") or {}):
+                  assert not re.search(r"SECRET|PASSWORD|API_KEY", k), f"{path}: {k} is a secret; set it in the console"
+          print("OK:", ", ".join(names))
+          PY

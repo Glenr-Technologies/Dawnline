@@ -1,0 +1,36 @@
+{{/* Copyright 2026 The Dawnline Authors. SPDX-License-Identifier: Apache-2.0 */}}
+{{define "content"}}
+<h1>Solutions library</h1>
+<p class="muted">AI agents draft these entries from resolved tickets. Approved entries help answer tickets from any org, so check that no names, companies, emails, hosts, IPs, IDs or secrets are left.</p>
+
+<h2>To review</h2>
+{{range .Data.Proposed}}
+<article class="comment draft" id="solution{{.ID}}">
+  <header>
+    <span class="badge">AI draft</span> <strong>{{.AgentName}}</strong>
+    <span class="muted">{{date .CreatedAt}}{{with .SourceTicketNumber}} · from <a href="/tickets/{{ref .}}">{{ref .}}</a>{{end}}</span>
+  </header>
+  <form method="post" action="/solutions/{{.ID}}/approve" class="body">
+    <label>Problem <textarea name="problem" required rows="3">{{.Problem}}</textarea></label>
+    <label>Solution <textarea name="solution" required>{{.Solution}}</textarea></label>
+    <p><button>Approve into the library</button></p>
+  </form>
+  <form method="post" action="/solutions/{{.ID}}/reject" class="body">
+    <button class="danger">Reject</button>
+  </form>
+</article>
+{{else}}
+<p>Nothing to review.</p>
+{{end}}
+
+<h2>Library</h2>
+{{range .Data.Approved}}
+<details class="card">
+  <summary>{{.Problem}}</summary>
+  <div class="body">{{markdown .Solution}}</div>
+  <p class="muted">Approved by {{.DecidedByName}}{{with .SourceTicketNumber}} · from <a href="/tickets/{{ref .}}">{{ref .}}</a>{{end}}</p>
+</details>
+{{else}}
+<p>The library is empty.</p>
+{{end}}
+{{end}}

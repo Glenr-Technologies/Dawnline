@@ -1,0 +1,61 @@
+# Copyright 2026 The Dawnline Authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Dawnline as a Score workload (https://score.dev). One container and one
+# Postgres. Fill in the image tag, your hostname and your IdP, and set the
+# secret values through your platform. See docs/INSTALL.md and docs/CONFIG.md.
+apiVersion: score.dev/v1b1
+metadata:
+  name: dawnline
+
+containers:
+  portal:
+    image: ghcr.io/glenr-technologies/dawnline:v1.0.0
+    variables:
+      APP_ENV: production
+      PORT: "8080"
+      BASE_URL: https://${resources.dns.host}
+      DATABASE_URL: postgres://${resources.db.username}:${resources.db.password}@${resources.db.host}:${resources.db.port}/${resources.db.name}?sslmode=require
+      TICKET_PREFIX: SUP
+      BRAND_NAME: Support
+      OIDC_ISSUER: https://id.example.com/realms/example
+      OIDC_CLIENT_ID: dawnline
+      OIDC_CLIENT_SECRET: ${resources.oidc.client_secret}
+    resources:
+      limits:
+        memory: 128Mi
+      requests:
+        memory: 64Mi
+        cpu: 100m
+    livenessProbe:
+      httpGet:
+        path: /healthz
+        port: 8080
+    readinessProbe:
+      httpGet:
+        path: /readyz
+        port: 8080
+
+service:
+  ports:
+    http:
+      port: 8080
+      targetPort: 8080
+
+resources:
+  # The portal runs its own migrations at start. Its role must not be a
+  # superuser or have BYPASSRLS: in production the portal refuses to start
+  # if it does, because row-level security would not apply.
+  db:
+    type: postgres
+  dns:
+    type: dns
+  route:
+    type: route
+    params:
+      host: ${resources.dns.host}
+      path: /
+      port: 8080
+  # The OIDC client secret, from your platform's secret store.
+  oidc:
+    type: secret

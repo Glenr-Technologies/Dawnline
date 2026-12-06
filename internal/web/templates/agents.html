@@ -1,0 +1,44 @@
+{{/* Copyright 2026 The Dawnline Authors. SPDX-License-Identifier: Apache-2.0 */}}
+{{define "content"}}
+<h1>AI agents</h1>
+<p class="muted">AI agents sign in with a service account token. They can read tickets in their scope, add internal notes, propose replies and suggest triage. They can never publish to a customer or change a ticket's status.</p>
+{{with .Data.NewToken}}
+<div class="card secret">
+  <strong>Copy this token now. It won't be shown again.</strong>
+  <pre>{{.}}</pre>
+</div>
+{{end}}
+<table>
+  <thead><tr><th>Name</th><th>Orgs</th><th>Ticket types</th><th>Created</th><th></th></tr></thead>
+  <tbody>
+  {{$names := .Data.OrgNames}}
+  {{range .Data.Accounts}}
+    <tr>
+      <td>{{.Name}}{{if .Builtin}} <span class="badge">built-in</span>{{end}}</td>
+      <td>{{if .AllOrgs}}All orgs{{else}}{{range $i, $id := .OrgIDs}}{{if $i}}, {{end}}{{index $names $id}}{{end}}{{end}}</td>
+      <td>{{with .TicketTypes}}{{join . ", "}}{{else}}All{{end}}</td>
+      <td>{{date .CreatedAt}}</td>
+      <td>{{if .DisabledAt}}<span class="muted">Disabled</span>{{else}}
+        <form method="post" action="/admin/agents/{{.ID}}/disable" class="inline"><button class="link danger">Disable</button></form>{{end}}</td>
+    </tr>
+  {{else}}
+    <tr><td colspan="5">No AI agents yet.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+<details class="card">
+  <summary>Add an AI agent</summary>
+  <form method="post" action="/admin/agents">
+    <label>Name <input name="name" required placeholder="Investigation agent"></label>
+    <label class="check"><input type="checkbox" name="all_orgs"> All orgs</label>
+    <label>Or these orgs
+      <select name="orgs" multiple size="5">{{range .Data.Orgs}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select>
+    </label>
+    <label>Ticket types
+      <select name="types" multiple size="3">{{range .Data.Types}}<option>{{.}}</option>{{end}}</select>
+      <span class="muted">Select none for all types.</span>
+    </label>
+    <button>Create and show token</button>
+  </form>
+</details>
+{{end}}

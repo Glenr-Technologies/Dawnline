@@ -1,0 +1,11 @@
+{{/* Copyright 2026 The Dawnline Authors. SPDX-License-Identifier: Apache-2.0 */}}
+{{define "content"}}
+<h1>Drafts to review</h1>
+<p class="muted">AI agents proposed these replies. Nothing reaches a customer until you approve it.</p>
+{{range .Data}}
+  <h2><a href="/tickets/{{ref .TicketNumber}}">{{ref .TicketNumber}}</a> · {{.TicketTitle}} <span class="muted">({{.OrgName}})</span></h2>
+  {{template "draftcard" (dict "D" . "Back" "/drafts")}}
+{{else}}
+  <p>No drafts waiting.</p>
+{{end}}
+{{end}}

@@ -6,7 +6,11 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /portal ./cmd/portal
+# The release workflow passes the tag, such as v1.0.0.
+ARG VERSION=dev
+RUN CGO_ENABLED=0 go build -trimpath \
+    -ldflags="-s -w -X github.com/glenr-technologies/dawnline/internal/app.Version=${VERSION}" \
+    -o /portal ./cmd/portal
 
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /portal /portal

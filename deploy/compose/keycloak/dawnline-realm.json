@@ -1,0 +1,78 @@
+{
+  "realm": "dawnline",
+  "enabled": true,
+  "registrationAllowed": false,
+  "groups": [
+    { "name": "support-agents" },
+    { "name": "support-admins" }
+  ],
+  "clients": [
+    {
+      "clientId": "dawnline",
+      "name": "Dawnline (local)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "${OIDC_CLIENT_SECRET}",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": ["http://localhost:8080/auth/callback"],
+      "webOrigins": ["http://localhost:8080"],
+      "attributes": { "pkce.code.challenge.method": "S256" },
+      "protocolMappers": [
+        {
+          "name": "groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "config": {
+            "claim.name": "groups",
+            "full.path": "false",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        },
+        {
+          "name": "orgs",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "config": {
+            "user.attribute": "orgs",
+            "claim.name": "orgs",
+            "jsonType.label": "String",
+            "multivalued": "true",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "alice@example.com", "email": "alice@example.com", "emailVerified": true,
+      "firstName": "Alice", "lastName": "Acme", "enabled": true,
+      "attributes": { "orgs": ["Acme Test"] },
+      "credentials": [{ "type": "password", "value": "${TEST_USER_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "gary@example.com", "email": "gary@example.com", "emailVerified": true,
+      "firstName": "Gary", "lastName": "Globex", "enabled": true,
+      "attributes": { "orgs": ["Globex Test"] },
+      "credentials": [{ "type": "password", "value": "${TEST_USER_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "sam@example.com", "email": "sam@example.com", "emailVerified": true,
+      "firstName": "Sam", "lastName": "Support", "enabled": true,
+      "groups": ["support-agents"],
+      "credentials": [{ "type": "password", "value": "${TEST_USER_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "ada@example.com", "email": "ada@example.com", "emailVerified": true,
+      "firstName": "Ada", "lastName": "Admin", "enabled": true,
+      "groups": ["support-admins"],
+      "credentials": [{ "type": "password", "value": "${TEST_USER_PASSWORD}", "temporary": false }]
+    }
+  ]
+}

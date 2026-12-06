@@ -1,0 +1,38 @@
+# Glenr values for the `production` environment (see docs/GLENR.md).
+# A key stated here has one writer: this file. Secrets are never here; they
+# are set in the console: OIDC_CLIENT_SECRET, and later SMTP_PASSWORD and
+# LLM_API_KEY.
+glenr: values/v1
+environment: production
+
+variables:
+  # Use web's generated *.apps.glenr.io address until the DNS for the real
+  # hostname points here. support.glenr.io serves Zammad today: moving it
+  # is a DNS change and needs Kamidu's OK.
+  BASE_URL: https://support.glenr.io
+  TICKET_PREFIX: GS
+  BRAND_NAME: Glenr Support
+  BRAND_COLOR: "#ff4200"
+  # Glenr identity (Keycloak realm `glenr`). Create the `dawnline` client
+  # first (docs/IDP-SETUP.md). VERIFY the org and role claims against a
+  # real token before go-live.
+  OIDC_ISSUER: https://auth.glenr.io/realms/glenr
+  OIDC_CLIENT_ID: dawnline
+  OIDC_ORG_CLAIM: orgs
+  OIDC_ROLE_CLAIM: groups
+  OIDC_AGENT_VALUES: support-agents
+  OIDC_ADMIN_VALUES: support-admins
+
+# DEPLOY_REVISION: Glenr workaround. A push that changes only glenr.yaml for
+# an image row (command, env) is stored but not rolled out. When a PR changes
+# web's env, bump DEPLOY_REVISION in the same PR. An image tag change rolls out
+# by itself.
+apps:
+  # Go binary: about 8 MiB idle in a local test. Exactly one replica: the
+  # background jobs (mail, webhooks, auto-close) run in this process.
+  web:
+    variables:
+      DEPLOY_REVISION: "1"
+    values:
+      size: micro
+      replicas: 1

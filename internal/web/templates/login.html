@@ -1,0 +1,27 @@
+{{/* Copyright 2026 The Dawnline Authors. SPDX-License-Identifier: Apache-2.0 */}}
+{{define "content"}}
+<section class="narrow">
+<h1>Sign in</h1>
+{{if .Data.OIDC}}
+<p><a class="button" href="/auth/login?next={{.Data.Next}}">Sign in with single sign-on</a></p>
+{{end}}
+{{if .Data.DevMode}}
+<form method="post" action="/dev/login" class="card">
+  <h2>Dev login</h2>
+  <p class="muted">Only available with DEV_MODE=true.</p>
+  <input type="hidden" name="next" value="{{.Data.Next}}">
+  <label>Email <input name="email" type="email" required value="alice@example.com"></label>
+  <label>Name <input name="name" value="Alice Acme"></label>
+  <label>Role
+    <select name="role">
+      <option value="customer">Customer</option>
+      <option value="agent">Agent</option>
+      <option value="admin">Admin</option>
+    </select>
+  </label>
+  <label>Orgs (comma separated) <input name="orgs" value="Acme Test"></label>
+  <button>Sign in</button>
+</form>
+{{end}}
+</section>
+{{end}}

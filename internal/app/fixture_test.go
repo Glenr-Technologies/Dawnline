@@ -1,0 +1,136 @@
+// Copyright 2026 The Dawnline Authors
+// SPDX-License-Identifier: Apache-2.0
+
+package app
+
+import (
+	"context"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+
+	"github.com/glenr-technologies/dawnline/internal/config"
+	"github.com/glenr-technologies/dawnline/internal/store"
+	"github.com/glenr-technologies/dawnline/internal/testdb"
+)
+
+// fixture is the isolation test set-up: two orgs with two customers each,
+// plus a human agent and an admin.
+type fixture struct {
+	t     *testing.T
+	app   *App
+	srv   *httptest.Server
+	store *store.Store
+
+	acme, globex int64
+
+	alice, anna *client // Acme Test customers
+	gary, grace *client // Globex Test customers
+	sam         *client // human agent
+	ada         *client // admin
+}
+
+// client is a browser session for one user.
+type client struct {
+	t    *testing.T
+	base string
+	http *http.Client
+	user store.User
+	p    store.Principal
+}
+
+func newConfig(t *testing.T) *config.Config {
+	cfg, err := config.Load(func(k string) string {
+		return map[string]string{
+			"DATABASE_URL":  "unused",
+			"BASE_URL":      "http://portal.example.com",
+			"DEV_MODE":      "true",
+			"TICKET_PREFIX": "TST",
+		}[k]
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cfg
+}
+
+func newFixture(t *testing.T) *fixture {
+	t.Helper()
+	st := testdb.New(t)
+	a, err := New(context.Background(), newConfig(t), st, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &fixture{t: t, app: a, store: st, srv: httptest.NewServer(a.Handler())}
+	t.Cleanup(f.srv.Close)
+
+	f.alice = f.signIn("alice@example.com", "Alice Acme", "customer", "Acme Test")
+	f.anna = f.signIn("anna@example.com", "Anna Acme", "customer", "Acme Test")
+	f.gary = f.signIn("gary@example.com", "Gary Globex", "customer", "Globex Test")
+	f.grace = f.signIn("grace@example.com", "Grace Globex", "customer", "Globex Test")
+	f.sam = f.signIn("sam@example.com", "Sam Support", "agent", "")
+	f.ada = f.signIn("ada@example.com", "Ada Admin", "admin", "")
+	f.acme, f.globex = f.alice.p.OrgIDs[0], f.gary.p.OrgIDs[0]
+	return f
+}
+
+// signIn logs a user in through the dev login, like a browser would.
+func (f *fixture) signIn(email, name, role, orgs string) *client {
+	f.t.Helper()
+	jar, _ := cookiejar.New(nil)
+	c := &client{t: f.t, base: f.srv.URL, http: &http.Client{
+		Jar: jar,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}}
+	res := c.post("/dev/login", url.Values{"email": {email}, "name": {name}, "role": {role}, "orgs": {orgs}})
+	if res.StatusCode != http.StatusSeeOther {
+		f.t.Fatalf("dev login for %s: status %d", email, res.StatusCode)
+	}
+
+	ctx := context.Background()
+	err := f.store.Tx(ctx, store.System(), func(tx *store.Tx) error {
+		var err error
+		c.user, err = tx.UserByEmail(ctx, email)
+		return err
+	})
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	c.p, err = f.app.auth.PrincipalFor(ctx, c.user)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return c
+}
+
+func (c *client) get(path string) (int, string) {
+	c.t.Helper()
+	res, err := c.http.Get(c.base + path)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	body, _ := io.ReadAll(res.Body)
+	return res.StatusCode, string(body)
+}
+
+func (c *client) post(path string, form url.Values) *http.Response {
+	c.t.Helper()
+	req, _ := http.NewRequest("POST", c.base+path, strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Origin", c.base)
+	res, err := c.http.Do(req)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	io.Copy(io.Discard, res.Body)
+	res.Body.Close()
+	return res
+}

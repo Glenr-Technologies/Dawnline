@@ -128,14 +128,6 @@ func (t *Tx) orgFilter(q *query, col string) string {
 	return col + " = ANY(" + q.arg(t.p.OrgIDs) + ")"
 }
 
-// typeFilter limits col to the ticket types an AI agent is scoped to.
-func (t *Tx) typeFilter(q *query, col string) string {
-	if len(t.p.TicketTypes) == 0 {
-		return "true"
-	}
-	return col + " = ANY(" + q.arg(t.p.TicketTypes) + ")"
-}
-
 // query collects positional arguments while a statement is built.
 type query struct {
 	args []any

@@ -6,32 +6,63 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"time"
 
+	"github.com/glenr-technologies/dawnline/internal/auth"
 	"github.com/glenr-technologies/dawnline/internal/config"
+	"github.com/glenr-technologies/dawnline/internal/service"
 	"github.com/glenr-technologies/dawnline/internal/store"
+	"github.com/glenr-technologies/dawnline/internal/web"
 )
 
 // App is a running portal.
 type App struct {
-	cfg   *config.Config
-	store *store.Store
-	log   *slog.Logger
-	mux   *http.ServeMux
+	cfg     *config.Config
+	store   *store.Store
+	log     *slog.Logger
+	svc     *service.Service
+	auth    *auth.Auth
+	handler http.Handler
 }
 
-// New builds the portal.
-func New(cfg *config.Config, st *store.Store, log *slog.Logger) *App {
-	a := &App{cfg: cfg, store: st, log: log, mux: http.NewServeMux()}
-	a.mux.HandleFunc("GET /healthz", a.healthz)
-	a.mux.HandleFunc("GET /readyz", a.readyz)
-	return a
+// New builds the portal. It reaches the identity provider when one is set.
+func New(ctx context.Context, cfg *config.Config, st *store.Store, log *slog.Logger) (*App, error) {
+	a := &App{cfg: cfg, store: st, log: log}
+	a.svc = service.New(st, cfg.TicketPrefix)
+	a.auth = auth.New(cfg, st)
+
+	var oidc *auth.OIDC
+	if cfg.OIDC.Issuer != "" {
+		var err error
+		if oidc, err = auth.NewOIDC(ctx, a.auth); err != nil {
+			return nil, fmt.Errorf("oidc discovery: %w", err)
+		}
+	}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", a.healthz)
+	mux.HandleFunc("GET /readyz", a.readyz)
+	mux.HandleFunc("GET /brand-colour.css", a.brandColour)
+	web.New(cfg, a.svc, a.auth, oidc, log).Register(mux)
+
+	// Requests run through these from the outside in.
+	var h http.Handler = mux
+	h = a.auth.Sessions(h)
+	h = http.NewCrossOriginProtection().Handler(h)
+	h = securityHeaders(h)
+	h = a.logRequests(h)
+	a.handler = h
+	return a, nil
 }
 
 // Handler returns the root HTTP handler.
-func (a *App) Handler() http.Handler { return a.mux }
+func (a *App) Handler() http.Handler { return a.handler }
+
+// Service returns the service layer, for tests and background jobs.
+func (a *App) Service() *service.Service { return a.svc }
 
 // healthz says the process is up. It does not touch the database.
 func (a *App) healthz(w http.ResponseWriter, r *http.Request) {
@@ -47,4 +78,12 @@ func (a *App) readyz(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Write([]byte("ok\n"))
+}
+
+// brandColour serves the installation's colour as CSS, so pages need no
+// inline styles and the CSP can forbid them.
+func (a *App) brandColour(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/css")
+	w.Header().Set("Cache-Control", "max-age=300")
+	fmt.Fprintf(w, ":root { --brand: %s; }\n", a.cfg.Brand.Color)
 }

@@ -16,17 +16,18 @@ ALTER TABLE orgs
     ADD COLUMN last_ticket_number bigint NOT NULL DEFAULT 0;
 
 -- Existing orgs get the letters of their first word, deduplicated with
--- a suffix: "Acme Test" becomes ACME, a second Acme becomes ACME2.
-WITH base AS (
-    SELECT id, coalesce(nullif(left(upper(regexp_replace(split_part(trim(name), ' ', 1), '[^A-Za-z]', '', 'g')), 6), ''), 'ORG') AS prefix
+-- a suffix: "Acme Test" becomes ACME, a second Acme becomes ACME2. Names
+-- with fewer than two letters, such as IdP org IDs, share the ORG base,
+-- so the suffix keeps them apart too.
+WITH letters AS (
+    SELECT id, left(upper(regexp_replace(split_part(trim(name), ' ', 1), '[^A-Za-z]', '', 'g')), 6) AS word
     FROM orgs
+), base AS (
+    SELECT id, CASE WHEN length(word) < 2 THEN 'ORG' ELSE word END AS prefix FROM letters
 ), ranked AS (
     SELECT id, prefix, row_number() OVER (PARTITION BY prefix ORDER BY id) AS n FROM base
 )
-UPDATE orgs SET ticket_prefix = CASE
-    WHEN length(r.prefix) < 2 THEN 'ORG' || r.id
-    WHEN r.n = 1 THEN r.prefix
-    ELSE r.prefix || r.n END
+UPDATE orgs SET ticket_prefix = CASE WHEN r.n = 1 THEN r.prefix ELSE r.prefix || r.n END
 FROM ranked r
 WHERE orgs.id = r.id;
 

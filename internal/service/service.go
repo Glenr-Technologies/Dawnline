@@ -1,5 +1,18 @@
-// Copyright 2026 The Dawnline Authors
-// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026, Glenr Technologies (Pvt) Ltd. (https://glenr.io).
+//
+// Glenr Technologies (Pvt) Ltd. licenses this file to you under the Apache License,
+// Version 2.0 (the "License"); you may not use this file except
+// in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing,
+// software distributed under the License is distributed on an
+// "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+// KIND, either express or implied. See the License for the
+// specific language governing permissions and limitations
+// under the License.
 
 // Package service holds the business rules. The web UI, the REST API and
 // MCP all call these functions, so the rules are the same everywhere.
@@ -83,8 +96,10 @@ func (s *Service) CreateOrg(ctx context.Context, p store.Principal, name, prefix
 		return store.Org{}, invalid("Org name is required.")
 	}
 	prefix = strings.ToUpper(strings.TrimSpace(prefix))
-	if prefix != "" && !validPrefix.MatchString(prefix) {
-		return store.Org{}, errBadPrefix
+	if prefix != "" {
+		if err := checkPrefix(prefix); err != nil {
+			return store.Org{}, err
+		}
 	}
 	var org store.Org
 	err := s.store.Tx(ctx, p, func(tx *store.Tx) error {
@@ -101,7 +116,15 @@ func (s *Service) CreateOrg(ctx context.Context, p store.Principal, name, prefix
 // starting with a letter.
 var validPrefix = regexp.MustCompile(`^[A-Z][A-Z0-9]{1,9}$`)
 
-var errBadPrefix = invalid("The ticket prefix must be 2 to 10 letters or digits and start with a letter.")
+func checkPrefix(prefix string) error {
+	if !validPrefix.MatchString(prefix) {
+		return invalid("The ticket prefix must be 2 to 10 letters or digits and start with a letter.")
+	}
+	if store.OffensivePrefix(prefix) {
+		return invalid("That ticket prefix isn't allowed. Choose another.")
+	}
+	return nil
+}
 
 func prefixError(err error, prefix string) error {
 	if errors.Is(err, store.ErrPrefixTaken) {
@@ -118,8 +141,8 @@ func (s *Service) SetTicketPrefix(ctx context.Context, p store.Principal, orgID 
 		return ErrForbidden
 	}
 	prefix = strings.ToUpper(strings.TrimSpace(prefix))
-	if !validPrefix.MatchString(prefix) {
-		return errBadPrefix
+	if err := checkPrefix(prefix); err != nil {
+		return err
 	}
 	return s.store.Tx(ctx, p, func(tx *store.Tx) error {
 		org, err := tx.GetOrg(ctx, orgID)

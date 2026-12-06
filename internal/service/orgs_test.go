@@ -1,5 +1,18 @@
-// Copyright 2026 The Dawnline Authors
-// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026, Glenr Technologies (Pvt) Ltd. (https://glenr.io).
+//
+// Glenr Technologies (Pvt) Ltd. licenses this file to you under the Apache License,
+// Version 2.0 (the "License"); you may not use this file except
+// in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing,
+// software distributed under the License is distributed on an
+// "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+// KIND, either express or implied. See the License for the
+// specific language governing permissions and limitations
+// under the License.
 
 package service_test
 
@@ -39,6 +52,7 @@ func TestPrefixFromName(t *testing.T) {
 		"":                 "ORG",
 		"X":                "ORG",
 		"  Wayne  Test   ": "WAYNE",
+		"Suck Less Ltd":    "ORG",
 	} {
 		if got := store.PrefixFromName(name); got != want {
 			t.Errorf("PrefixFromName(%q) = %s, want %s", name, got, want)
@@ -59,6 +73,11 @@ func TestPrefixRules(t *testing.T) {
 		_, err := svc.CreateOrg(ctx, seed.Ada, "Bad", bad)
 		invalid(err, "2 to 10 letters")
 	}
+	for _, bad := range []string{"FUK", "n1ga"} {
+		_, err := svc.CreateOrg(ctx, seed.Ada, "Bad", bad)
+		invalid(err, "isn't allowed")
+	}
+	invalid(svc.SetTicketPrefix(ctx, seed.Ada, seed.Acme, "SUCK"), "isn't allowed")
 	_, err := svc.CreateOrg(ctx, seed.Ada, "Another", "globex")
 	invalid(err, "already uses the prefix GLOBEX")
 

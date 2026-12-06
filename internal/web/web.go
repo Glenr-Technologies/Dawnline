@@ -104,10 +104,10 @@ func (s *Server) signedIn(h handler) http.HandlerFunc {
 
 // page is what every template receives.
 type page struct {
-	Title string
-	Brand config.Brand
-	User  store.User
-	P     store.Principal
+	Title   string
+	Brand   config.Brand
+	User    store.User
+	P       store.Principal
 	Flash   string
 	Banners []store.Announcement
 	Data    any

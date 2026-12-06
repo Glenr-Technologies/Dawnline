@@ -251,3 +251,127 @@ func checkBody(body string) (string, error) {
 	}
 	return body, nil
 }
+
+// TicketUpdate is an agent's change to a ticket. Empty fields stay as they are.
+type TicketUpdate struct {
+	Status     string
+	Priority   string
+	Type       string
+	AssigneeID *int64 // 0 clears the assignee
+}
+
+// UpdateTicket lets a human agent change status, priority, type and
+// assignee. Closed tickets are final.
+func (s *Service) UpdateTicket(ctx context.Context, p store.Principal, number int64, u TicketUpdate) error {
+	if !p.IsHumanAgent() {
+		return ErrForbidden
+	}
+	if u.Status != "" && !slices.Contains(store.Statuses, u.Status) {
+		return invalid("Unknown status.")
+	}
+	if u.Priority != "" && !slices.Contains(store.Priorities, u.Priority) {
+		return invalid("Priority must be P1, P2, P3 or P4.")
+	}
+	if u.Type != "" && !slices.Contains(store.TicketTypes, u.Type) {
+		return invalid("Type must be question, incident or request.")
+	}
+	return s.store.Tx(ctx, p, func(tx *store.Tx) error {
+		t, err := tx.GetTicketByNumber(ctx, number)
+		if err != nil {
+			return err
+		}
+		if t.Status == "closed" {
+			return invalid("This ticket is closed and can't be changed.")
+		}
+
+		var c store.TicketChanges
+		changed := map[string]any{}
+		if u.Priority != "" && u.Priority != t.Priority {
+			c.Priority, changed["priority"] = &u.Priority, u.Priority
+		}
+		if u.Type != "" && u.Type != t.Type {
+			c.Type, changed["type"] = &u.Type, u.Type
+		}
+		if u.AssigneeID != nil && *u.AssigneeID != deref(t.AssigneeID) {
+			if *u.AssigneeID != 0 {
+				a, err := tx.GetUser(ctx, *u.AssigneeID)
+				if err != nil || (a.Role != store.RoleAgent && a.Role != store.RoleAdmin) {
+					return invalid("Tickets can only be assigned to support agents.")
+				}
+			}
+			c.AssigneeID, changed["assignee_id"] = u.AssigneeID, *u.AssigneeID
+		}
+		if len(changed) > 0 {
+			if err := tx.UpdateTicket(ctx, t.ID, c); err != nil {
+				return err
+			}
+			if err := tx.Audit(ctx, "ticket.updated", &t.OrgID, &t.ID, changed); err != nil {
+				return err
+			}
+		}
+		if u.Status != "" && u.Status != t.Status {
+			return s.setStatus(ctx, tx, t, u.Status)
+		}
+		return nil
+	})
+}
+
+// AddNote adds an internal note. Only staff may: human agents and AI agents.
+// Customers never see notes.
+func (s *Service) AddNote(ctx context.Context, p store.Principal, number int64, body string) (store.Comment, error) {
+	if !p.IsHumanAgent() && !p.IsAIAgent() {
+		return store.Comment{}, ErrForbidden
+	}
+	body, err := checkBody(body)
+	if err != nil {
+		return store.Comment{}, err
+	}
+	var c store.Comment
+	err = s.store.Tx(ctx, p, func(tx *store.Tx) error {
+		t, err := tx.GetTicketByNumber(ctx, number)
+		if err != nil {
+			return err
+		}
+		c, err = tx.AddComment(ctx, store.NewComment{TicketID: t.ID, OrgID: t.OrgID, Kind: "internal", Body: body})
+		if err != nil {
+			return err
+		}
+		return tx.Audit(ctx, "comment.created", &t.OrgID, &t.ID, map[string]any{"comment_id": c.ID, "kind": "internal"})
+	})
+	return c, err
+}
+
+// ListAgents returns the people tickets can be assigned to.
+func (s *Service) ListAgents(ctx context.Context, p store.Principal) ([]store.User, error) {
+	if !p.IsHumanAgent() {
+		return nil, ErrForbidden
+	}
+	var out []store.User
+	err := s.store.Tx(ctx, p, func(tx *store.Tx) error {
+		var err error
+		out, err = tx.ListAgents(ctx)
+		return err
+	})
+	return out, err
+}
+
+// ListAudit returns a page of the audit log. Admins only.
+func (s *Service) ListAudit(ctx context.Context, p store.Principal, before int64) ([]store.AuditEntry, error) {
+	if !p.IsAdmin() {
+		return nil, ErrForbidden
+	}
+	var out []store.AuditEntry
+	err := s.store.Tx(ctx, p, func(tx *store.Tx) error {
+		var err error
+		out, err = tx.ListAudit(ctx, before, 100)
+		return err
+	})
+	return out, err
+}
+
+func deref(p *int64) int64 {
+	if p == nil {
+		return 0
+	}
+	return *p
+}

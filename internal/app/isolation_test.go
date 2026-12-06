@@ -89,3 +89,24 @@ func TestIsolationDirectURLs(t *testing.T) {
 		t.Errorf("org member direct URL: %d, want 200", code)
 	}
 }
+
+func TestIsolationInternalNotes(t *testing.T) {
+	f := newFixture(t)
+	ref := f.alice.createTicket("Needs a note")
+	f.sam.post("/tickets/"+ref+"/notes", url.Values{"body": {"STAFF-ONLY-NOTE"}})
+
+	if _, body := f.sam.get("/tickets/" + ref); !strings.Contains(body, "STAFF-ONLY-NOTE") {
+		t.Fatal("agent does not see the note")
+	}
+	for _, c := range []*client{f.alice, f.anna} {
+		if _, body := c.get("/tickets/" + ref); strings.Contains(body, "STAFF-ONLY-NOTE") {
+			t.Errorf("%s sees an internal note in the UI", c.user.Email)
+		}
+		if _, js := c.api("GET", "/api/v1/tickets/"+ref, nil); strings.Contains(fmtJSON(js), "STAFF-ONLY-NOTE") {
+			t.Errorf("%s sees an internal note through the API", c.user.Email)
+		}
+	}
+	if res := f.alice.post("/tickets/"+ref+"/notes", url.Values{"body": {"x"}}); res.StatusCode != http.StatusForbidden {
+		t.Errorf("customer posting a note: %d, want 403", res.StatusCode)
+	}
+}

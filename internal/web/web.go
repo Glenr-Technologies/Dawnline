@@ -47,6 +47,7 @@ func New(cfg *config.Config, svc *service.Service, a *auth.Auth, o *auth.OIDC, l
 		"date":     func(t time.Time) string { return t.Format("2 Jan 2006 15:04") },
 		"status":   statusLabel,
 		"lower":    strings.ToLower,
+		"deref":    func(p *int64) int64 { return *p },
 	})
 	return s
 }
@@ -73,6 +74,9 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /tickets/{ref}", s.signedIn(s.ticketPage))
 	mux.HandleFunc("POST /tickets/{ref}/replies", s.signedIn(s.reply))
 	mux.HandleFunc("POST /tickets/{ref}/reopen", s.signedIn(s.reopen))
+	mux.HandleFunc("POST /tickets/{ref}/update", s.signedIn(s.updateTicket))
+	mux.HandleFunc("POST /tickets/{ref}/notes", s.signedIn(s.addNote))
+	mux.HandleFunc("GET /admin/audit", s.signedIn(s.auditPage))
 
 	mux.HandleFunc("GET /admin/orgs", s.signedIn(s.orgsPage))
 	mux.HandleFunc("POST /admin/orgs", s.signedIn(s.createOrg))

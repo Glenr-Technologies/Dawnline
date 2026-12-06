@@ -5,6 +5,7 @@ package store
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"time"
 
@@ -21,7 +22,8 @@ var (
 // Ticket is a support request from an org.
 type Ticket struct {
 	ID            int64
-	Number        int64
+	Number        int64  // counts up from 1 within the org
+	Ref           string // what people see, such as ACME-42
 	OrgID         int64
 	OrgName       string
 	Title         string
@@ -34,7 +36,7 @@ type Ticket struct {
 	AssigneeID    *int64
 	AssigneeName  string
 	Source        string
-	FollowUpOf    *int64 // number of the closed ticket this follows
+	FollowUpOf    string // ref of the closed ticket this follows, or ""
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
 	ResolvedAt    *time.Time
@@ -67,9 +69,9 @@ type TicketFilter struct {
 }
 
 const ticketSelect = `
-	SELECT t.id, t.number, t.org_id, o.name, t.title, t.description, t.type, t.priority, t.status,
+	SELECT t.id, t.number, o.ticket_prefix || '-' || t.number, t.org_id, o.name, t.title, t.description, t.type, t.priority, t.status,
 		t.requester_id, coalesce(nullif(r.name, ''), r.email), t.assignee_id,
-		coalesce(nullif(a.name, ''), a.email, ''), t.source, f.number,
+		coalesce(nullif(a.name, ''), a.email, ''), t.source, coalesce(o.ticket_prefix || '-' || f.number, ''),
 		t.created_at, t.updated_at, t.resolved_at, t.closed_at
 	FROM tickets t
 	JOIN orgs o ON o.id = t.org_id
@@ -79,7 +81,7 @@ const ticketSelect = `
 
 func scanTicket(row pgx.Row) (Ticket, error) {
 	var t Ticket
-	err := row.Scan(&t.ID, &t.Number, &t.OrgID, &t.OrgName, &t.Title, &t.Description, &t.Type,
+	err := row.Scan(&t.ID, &t.Number, &t.Ref, &t.OrgID, &t.OrgName, &t.Title, &t.Description, &t.Type,
 		&t.Priority, &t.Status, &t.RequesterID, &t.RequesterName, &t.AssigneeID, &t.AssigneeName,
 		&t.Source, &t.FollowUpOf, &t.CreatedAt, &t.UpdatedAt, &t.ResolvedAt, &t.ClosedAt)
 	return t, notFound(err)
@@ -99,18 +101,26 @@ func (t *Tx) ticketScope(q *query) string {
 	return cond
 }
 
-// CreateTicket adds a ticket in one of the caller's orgs.
+// CreateTicket adds a ticket in one of the caller's orgs and gives it the
+// org's next number. Bumping the org's counter locks its row until the
+// transaction ends, so two tickets never share a number, and a rollback
+// hands the number back.
 func (t *Tx) CreateTicket(ctx context.Context, n NewTicket) (Ticket, error) {
 	if !t.p.SeesOrg(n.OrgID) {
 		return Ticket{}, ErrNotFound
 	}
 	var id int64
 	err := t.tx.QueryRow(ctx, `
-		INSERT INTO tickets (org_id, title, description, type, priority, requester_id, source, follow_up_of)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+		WITH next AS (
+			UPDATE orgs SET last_ticket_number = last_ticket_number + 1
+			WHERE id = $1 RETURNING last_ticket_number
+		)
+		INSERT INTO tickets (org_id, number, title, description, type, priority, requester_id, source, follow_up_of)
+		SELECT $1, last_ticket_number, $2, $3, $4, $5, $6, $7, $8 FROM next
+		RETURNING id`,
 		n.OrgID, n.Title, n.Description, n.Type, n.Priority, n.RequesterID, n.Source, n.FollowUpOf).Scan(&id)
 	if err != nil {
-		return Ticket{}, err
+		return Ticket{}, notFound(err)
 	}
 	return t.GetTicket(ctx, id)
 }
@@ -122,11 +132,27 @@ func (t *Tx) GetTicket(ctx context.Context, id int64) (Ticket, error) {
 	return scanTicket(t.tx.QueryRow(ctx, ticketSelect+` WHERE t.id = `+q.arg(id)+` AND `+cond, q.args...))
 }
 
-// GetTicketByNumber returns a ticket by its public number.
-func (t *Tx) GetTicketByNumber(ctx context.Context, number int64) (Ticket, error) {
+// GetTicketByRef returns a ticket by its reference, such as ACME-42.
+// Case does not matter.
+func (t *Tx) GetTicketByRef(ctx context.Context, ref string) (Ticket, error) {
+	prefix, number, ok := ParseRef(ref)
+	if !ok {
+		return Ticket{}, ErrNotFound
+	}
 	q := &query{}
 	cond := t.ticketScope(q)
-	return scanTicket(t.tx.QueryRow(ctx, ticketSelect+` WHERE t.number = `+q.arg(number)+` AND `+cond, q.args...))
+	return scanTicket(t.tx.QueryRow(ctx, ticketSelect+` WHERE o.ticket_prefix = `+q.arg(prefix)+
+		` AND t.number = `+q.arg(number)+` AND `+cond, q.args...))
+}
+
+// ParseRef splits a reference such as "acme-42" into ACME and 42.
+func ParseRef(ref string) (prefix string, number int64, ok bool) {
+	prefix, num, found := strings.Cut(strings.ToUpper(strings.TrimSpace(ref)), "-")
+	n, err := strconv.ParseInt(num, 10, 64)
+	if !found || prefix == "" || err != nil || n <= 0 {
+		return "", 0, false
+	}
+	return prefix, n, true
 }
 
 // ListTickets returns the caller's tickets that match f.
@@ -152,7 +178,12 @@ func (t *Tx) ListTickets(ctx context.Context, f TicketFilter) ([]Ticket, error) 
 		where = append(where, "t.assignee_id IS NULL")
 	}
 	if f.Query != "" {
-		where = append(where, "t.search @@ websearch_to_tsquery('english', "+q.arg(f.Query)+")")
+		// A search for a reference such as ACME-42 also finds that ticket.
+		match := "t.search @@ websearch_to_tsquery('english', " + q.arg(f.Query) + ")"
+		if prefix, number, ok := ParseRef(f.Query); ok {
+			match = "(" + match + " OR (o.ticket_prefix = " + q.arg(prefix) + " AND t.number = " + q.arg(number) + "))"
+		}
+		where = append(where, match)
 	}
 	// The queue shows unassigned tickets first, then by priority, then oldest first.
 	order := "t.updated_at DESC"

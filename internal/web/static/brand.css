@@ -414,3 +414,4 @@ details.panel .body { padding: 0 1.1rem 1rem 2.75rem; }
 .page-head.deliveries h2 { margin: 0; }
 .bubble form.body { padding-top: .75rem; }
 textarea[rows] { min-height: 0; }
+.card.row .hint { flex-basis: 100%; margin: 0; }

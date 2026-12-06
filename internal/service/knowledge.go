@@ -133,7 +133,7 @@ func (s *Service) SearchKnowledge(ctx context.Context, p store.Principal, q stri
 	})
 	if !p.IsHumanAgent() {
 		for i := range out.Solutions {
-			out.Solutions[i].SourceTicketNumber = nil
+			out.Solutions[i].SourceTicket = ""
 		}
 	}
 	return out, err
@@ -142,7 +142,7 @@ func (s *Service) SearchKnowledge(ctx context.Context, p store.Principal, q stri
 // ProposeSolution drafts a solutions library entry from a resolved
 // ticket. A redaction pass strips names, emails, hosts, IPs, IDs and
 // secrets before it is stored. A human then approves it in the UI.
-func (s *Service) ProposeSolution(ctx context.Context, p store.Principal, number int64, problem, solution string) (int64, error) {
+func (s *Service) ProposeSolution(ctx context.Context, p store.Principal, ref string, problem, solution string) (int64, error) {
 	if !p.IsAIAgent() {
 		return 0, ErrForbidden
 	}
@@ -155,7 +155,7 @@ func (s *Service) ProposeSolution(ctx context.Context, p store.Principal, number
 	}
 	var id int64
 	err := s.store.Tx(ctx, p, func(tx *store.Tx) error {
-		t, err := tx.GetTicketByNumber(ctx, number)
+		t, err := tx.GetTicketByRef(ctx, ref)
 		if err != nil {
 			return err
 		}

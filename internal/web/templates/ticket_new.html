@@ -11,7 +11,7 @@
 <form method="post" action="/tickets" class="card">
   {{with .Data.FollowUp}}
   <input type="hidden" name="follow_up" value="{{.}}">
-  <p class="callout">{{template "icon" "info"}}<span>Follow-up to {{ref .}}.</span></p>
+  <p class="callout">{{template "icon" "info"}}<span>Follow-up to {{.}}.</span></p>
   {{end}}
   {{if gt (len .Data.Orgs) 1}}
   <label>Org

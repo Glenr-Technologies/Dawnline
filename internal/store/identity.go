@@ -6,18 +6,22 @@ package store
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // Org is a customer organisation.
 type Org struct {
-	ID         int64
-	ExternalID *string
-	Name       string
-	CreatedAt  time.Time
+	ID           int64
+	ExternalID   *string
+	Name         string
+	TicketPrefix string // tickets are numbered PREFIX-1, PREFIX-2, ...
+	TicketCount  int64  // tickets opened so far
+	CreatedAt    time.Time
 }
 
 // OrgRef names an org as the IdP sees it.
@@ -101,9 +105,15 @@ func (t *Tx) SyncMemberships(ctx context.Context, userID int64, orgs []OrgRef) e
 	for _, o := range orgs {
 		var id int64
 		err := t.tx.QueryRow(ctx, `
-			INSERT INTO orgs (external_id, name) VALUES ($1, $2)
-			ON CONFLICT (external_id) DO UPDATE SET name = excluded.name
-			RETURNING id`, o.ExternalID, o.Name).Scan(&id)
+			UPDATE orgs SET name = $2 WHERE external_id = $1 RETURNING id`, o.ExternalID, o.Name).Scan(&id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			var prefix string
+			if prefix, err = t.freePrefix(ctx, o.Name); err == nil {
+				err = t.tx.QueryRow(ctx, `
+					INSERT INTO orgs (external_id, name, ticket_prefix) VALUES ($1, $2, $3)
+					RETURNING id`, o.ExternalID, o.Name, prefix).Scan(&id)
+			}
+		}
 		if err != nil {
 			return err
 		}
@@ -145,16 +155,18 @@ func (t *Tx) ListAgents(ctx context.Context) ([]User, error) {
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (User, error) { return scanUser(r) })
 }
 
+const orgColumns = `id, external_id, name, ticket_prefix, last_ticket_number, created_at`
+
 func scanOrg(row pgx.Row) (Org, error) {
 	var o Org
-	err := row.Scan(&o.ID, &o.ExternalID, &o.Name, &o.CreatedAt)
+	err := row.Scan(&o.ID, &o.ExternalID, &o.Name, &o.TicketPrefix, &o.TicketCount, &o.CreatedAt)
 	return o, notFound(err)
 }
 
 // ListOrgs returns the orgs the caller can see.
 func (t *Tx) ListOrgs(ctx context.Context) ([]Org, error) {
 	q := &query{}
-	rows, _ := t.tx.Query(ctx, `SELECT id, external_id, name, created_at FROM orgs
+	rows, _ := t.tx.Query(ctx, `SELECT `+orgColumns+` FROM orgs
 		WHERE `+t.orgFilter(q, "id")+` ORDER BY name`, q.args...)
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Org, error) { return scanOrg(r) })
 }
@@ -163,17 +175,81 @@ func (t *Tx) ListOrgs(ctx context.Context) ([]Org, error) {
 func (t *Tx) GetOrg(ctx context.Context, id int64) (Org, error) {
 	q := &query{}
 	cond := t.orgFilter(q, "id")
-	return scanOrg(t.tx.QueryRow(ctx, `SELECT id, external_id, name, created_at FROM orgs
+	return scanOrg(t.tx.QueryRow(ctx, `SELECT `+orgColumns+` FROM orgs
 		WHERE id = `+q.arg(id)+` AND `+cond, q.args...))
 }
 
-// CreateOrg adds an org by hand. Admins only.
-func (t *Tx) CreateOrg(ctx context.Context, name string) (Org, error) {
+// ErrPrefixTaken means another org already uses the ticket prefix.
+var ErrPrefixTaken = errors.New("store: ticket prefix taken")
+
+// CreateOrg adds an org by hand. An empty prefix is made from the name.
+// Admins only.
+func (t *Tx) CreateOrg(ctx context.Context, name, prefix string) (Org, error) {
 	if !t.p.IsAdmin() {
 		return Org{}, ErrNotFound
 	}
-	return scanOrg(t.tx.QueryRow(ctx, `INSERT INTO orgs (name) VALUES ($1)
-		RETURNING id, external_id, name, created_at`, name))
+	if prefix == "" {
+		var err error
+		if prefix, err = t.freePrefix(ctx, name); err != nil {
+			return Org{}, err
+		}
+	}
+	o, err := scanOrg(t.tx.QueryRow(ctx, `INSERT INTO orgs (name, ticket_prefix) VALUES ($1, $2)
+		RETURNING `+orgColumns, name, prefix))
+	return o, prefixTaken(err)
+}
+
+// SetTicketPrefix changes an org's prefix. Only while the org has no
+// tickets, so a reference never changes once someone has seen it.
+// Admins only.
+func (t *Tx) SetTicketPrefix(ctx context.Context, orgID int64, prefix string) (Org, error) {
+	if !t.p.IsAdmin() {
+		return Org{}, ErrNotFound
+	}
+	o, err := scanOrg(t.tx.QueryRow(ctx, `UPDATE orgs SET ticket_prefix = $2
+		WHERE id = $1 AND last_ticket_number = 0 RETURNING `+orgColumns, orgID, prefix))
+	return o, prefixTaken(err)
+}
+
+func prefixTaken(err error) error {
+	var pe *pgconn.PgError
+	if errors.As(err, &pe) && pe.ConstraintName == "orgs_ticket_prefix_key" {
+		return ErrPrefixTaken
+	}
+	return err
+}
+
+// freePrefix makes an unused ticket prefix from an org name: "Acme Test"
+// gives ACME, or ACME2 if ACME is taken. Callers must see all orgs.
+func (t *Tx) freePrefix(ctx context.Context, name string) (string, error) {
+	base := PrefixFromName(name)
+	for i := 1; ; i++ {
+		prefix := base
+		if i > 1 {
+			prefix += strconv.Itoa(i)
+		}
+		var taken bool
+		err := t.tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM orgs WHERE ticket_prefix = $1)`, prefix).Scan(&taken)
+		if err != nil || !taken {
+			return prefix, err
+		}
+	}
+}
+
+// PrefixFromName suggests a ticket prefix: the first word's letters,
+// upper-cased, at most six. It does not check that the prefix is free.
+func PrefixFromName(name string) string {
+	word, _, _ := strings.Cut(strings.TrimSpace(name), " ")
+	var b strings.Builder
+	for _, r := range strings.ToUpper(word) {
+		if r >= 'A' && r <= 'Z' && b.Len() < 6 {
+			b.WriteRune(r)
+		}
+	}
+	if b.Len() < 2 {
+		return "ORG"
+	}
+	return b.String()
 }
 
 // OrgMembers lists the users in an org the caller can see.

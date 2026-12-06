@@ -27,7 +27,7 @@ func TestLoadDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Port != "8080" || c.TicketPrefix != "SUP" || c.AutoCloseDays != 7 {
+	if c.Port != "8080" || c.AutoCloseDays != 7 {
 		t.Errorf("unexpected defaults: %+v", c)
 	}
 	if c.SessionMaxAge != 8*time.Hour {

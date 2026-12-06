@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/glenr-technologies/dawnline/internal/store"
@@ -32,13 +33,12 @@ func invalid(format string, args ...any) error {
 
 // Service is the business layer.
 type Service struct {
-	store        *store.Store
-	ticketPrefix string
+	store *store.Store
 }
 
 // New returns a Service.
-func New(st *store.Store, ticketPrefix string) *Service {
-	return &Service{store: st, ticketPrefix: ticketPrefix}
+func New(st *store.Store) *Service {
+	return &Service{store: st}
 }
 
 // Store returns the underlying store, for read-only helpers in callers.
@@ -72,8 +72,9 @@ func (s *Service) GetOrg(ctx context.Context, p store.Principal, id int64) (stor
 	return org, members, err
 }
 
-// CreateOrg adds an org by hand. Admins only.
-func (s *Service) CreateOrg(ctx context.Context, p store.Principal, name string) (store.Org, error) {
+// CreateOrg adds an org by hand. A blank ticket prefix is made from the
+// name. Admins only.
+func (s *Service) CreateOrg(ctx context.Context, p store.Principal, name, prefix string) (store.Org, error) {
 	if !p.IsAdmin() {
 		return store.Org{}, ErrForbidden
 	}
@@ -81,15 +82,61 @@ func (s *Service) CreateOrg(ctx context.Context, p store.Principal, name string)
 	if name == "" {
 		return store.Org{}, invalid("Org name is required.")
 	}
+	prefix = strings.ToUpper(strings.TrimSpace(prefix))
+	if prefix != "" && !validPrefix.MatchString(prefix) {
+		return store.Org{}, errBadPrefix
+	}
 	var org store.Org
 	err := s.store.Tx(ctx, p, func(tx *store.Tx) error {
 		var err error
-		if org, err = tx.CreateOrg(ctx, name); err != nil {
-			return err
+		if org, err = tx.CreateOrg(ctx, name, prefix); err != nil {
+			return prefixError(err, prefix)
 		}
-		return tx.Audit(ctx, "org.created", &org.ID, nil, map[string]any{"name": name})
+		return tx.Audit(ctx, "org.created", &org.ID, nil, map[string]any{"name": name, "ticket_prefix": org.TicketPrefix})
 	})
 	return org, err
+}
+
+// validPrefix is a ticket prefix: 2 to 10 capital letters and digits,
+// starting with a letter.
+var validPrefix = regexp.MustCompile(`^[A-Z][A-Z0-9]{1,9}$`)
+
+var errBadPrefix = invalid("The ticket prefix must be 2 to 10 letters or digits and start with a letter.")
+
+func prefixError(err error, prefix string) error {
+	if errors.Is(err, store.ErrPrefixTaken) {
+		return invalid("Another org already uses the prefix %s.", prefix)
+	}
+	return err
+}
+
+// SetTicketPrefix changes an org's ticket prefix. It is fixed once the
+// org has a ticket, so references people have seen keep working.
+// Admins only.
+func (s *Service) SetTicketPrefix(ctx context.Context, p store.Principal, orgID int64, prefix string) error {
+	if !p.IsAdmin() {
+		return ErrForbidden
+	}
+	prefix = strings.ToUpper(strings.TrimSpace(prefix))
+	if !validPrefix.MatchString(prefix) {
+		return errBadPrefix
+	}
+	return s.store.Tx(ctx, p, func(tx *store.Tx) error {
+		org, err := tx.GetOrg(ctx, orgID)
+		if err != nil {
+			return err
+		}
+		if org.TicketPrefix == prefix {
+			return nil
+		}
+		if org.TicketCount > 0 {
+			return invalid("%s already has tickets, so its prefix can't change.", org.Name)
+		}
+		if _, err := tx.SetTicketPrefix(ctx, orgID, prefix); err != nil {
+			return prefixError(err, prefix)
+		}
+		return tx.Audit(ctx, "org.prefix_changed", &orgID, nil, map[string]any{"from": org.TicketPrefix, "to": prefix})
+	})
 }
 
 // AddMember adds a person to an org by email. Admins only.

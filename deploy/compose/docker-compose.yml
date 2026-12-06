@@ -21,7 +21,6 @@ services:
       BASE_URL: http://localhost:8080
       # The portal connects as a normal role, so row-level security applies.
       DATABASE_URL: postgres://dawnline:${DAWNLINE_DB_PASSWORD:?set it in .env}@postgres:5432/dawnline?sslmode=disable
-      TICKET_PREFIX: ${TICKET_PREFIX:-SUP}
       BRAND_NAME: ${BRAND_NAME:-Support}
       OIDC_ISSUER: ${OIDC_ISSUER:-}
       OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}

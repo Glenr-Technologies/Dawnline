@@ -23,7 +23,6 @@ secret store. Never put them in a file you commit.
 
 | Variable | Default | What it does |
 |---|---|---|
-| `TICKET_PREFIX` | `SUP` | Ticket references look like `SUP-42`. |
 | `AUTO_CLOSE_DAYS` | `7` | Resolved tickets close after this many days. A customer can reopen until then. |
 | `SESSION_MAX_AGE` | `8h` | How long a web sign-in lasts. |
 

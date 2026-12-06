@@ -52,10 +52,9 @@ type client struct {
 func newConfig(t *testing.T) *config.Config {
 	cfg, err := config.Load(func(k string) string {
 		return map[string]string{
-			"DATABASE_URL":  "unused",
-			"BASE_URL":      "http://portal.example.com",
-			"DEV_MODE":      "true",
-			"TICKET_PREFIX": "TST",
+			"DATABASE_URL": "unused",
+			"BASE_URL":     "http://portal.example.com",
+			"DEV_MODE":     "true",
 		}[k]
 	})
 	if err != nil {

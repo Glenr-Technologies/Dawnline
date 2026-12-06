@@ -10,7 +10,6 @@ variables:
   # hostname points here. support.glenr.io serves Zammad today: moving it
   # is a DNS change and needs Kamidu's OK.
   BASE_URL: https://support.glenr.io
-  TICKET_PREFIX: GS
   BRAND_NAME: Glenr Support
   BRAND_COLOR: "#ff4200"
   # Glenr identity (Keycloak realm `glenr`). Create the `dawnline` client

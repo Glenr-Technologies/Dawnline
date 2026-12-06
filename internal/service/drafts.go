@@ -14,7 +14,7 @@ import (
 
 // ProposeDraft stores an AI agent's reply proposal. Nothing reaches the
 // customer until a human approves it in the web UI.
-func (s *Service) ProposeDraft(ctx context.Context, p store.Principal, number int64, body string) (store.Draft, error) {
+func (s *Service) ProposeDraft(ctx context.Context, p store.Principal, ref string, body string) (store.Draft, error) {
 	if !p.IsAIAgent() {
 		return store.Draft{}, ErrForbidden
 	}
@@ -24,7 +24,7 @@ func (s *Service) ProposeDraft(ctx context.Context, p store.Principal, number in
 	}
 	var d store.Draft
 	err = s.store.Tx(ctx, p, func(tx *store.Tx) error {
-		t, err := tx.GetTicketByNumber(ctx, number)
+		t, err := tx.GetTicketByRef(ctx, ref)
 		if err != nil {
 			return err
 		}
@@ -43,13 +43,13 @@ func (s *Service) ProposeDraft(ctx context.Context, p store.Principal, number in
 }
 
 // TicketDrafts lists a ticket's drafts. Staff only.
-func (s *Service) TicketDrafts(ctx context.Context, p store.Principal, number int64) ([]store.Draft, error) {
+func (s *Service) TicketDrafts(ctx context.Context, p store.Principal, ref string) ([]store.Draft, error) {
 	if !p.IsStaff() {
 		return nil, ErrForbidden
 	}
 	var out []store.Draft
 	err := s.store.Tx(ctx, p, func(tx *store.Tx) error {
-		t, err := tx.GetTicketByNumber(ctx, number)
+		t, err := tx.GetTicketByRef(ctx, ref)
 		if err != nil {
 			return err
 		}
@@ -165,7 +165,7 @@ type TriageInput struct {
 }
 
 // SuggestTriage stores an AI agent's triage suggestion for a human to apply.
-func (s *Service) SuggestTriage(ctx context.Context, p store.Principal, number int64, in TriageInput) (store.Triage, error) {
+func (s *Service) SuggestTriage(ctx context.Context, p store.Principal, ref string, in TriageInput) (store.Triage, error) {
 	if !p.IsAIAgent() {
 		return store.Triage{}, ErrForbidden
 	}
@@ -184,7 +184,7 @@ func (s *Service) SuggestTriage(ctx context.Context, p store.Principal, number i
 	}
 	var tr store.Triage
 	err := s.store.Tx(ctx, p, func(tx *store.Tx) error {
-		t, err := tx.GetTicketByNumber(ctx, number)
+		t, err := tx.GetTicketByRef(ctx, ref)
 		if err != nil {
 			return err
 		}
@@ -198,13 +198,13 @@ func (s *Service) SuggestTriage(ctx context.Context, p store.Principal, number i
 }
 
 // PendingTriage returns the suggestion waiting on a ticket. Staff only.
-func (s *Service) PendingTriage(ctx context.Context, p store.Principal, number int64) ([]store.Triage, error) {
+func (s *Service) PendingTriage(ctx context.Context, p store.Principal, ref string) ([]store.Triage, error) {
 	if !p.IsStaff() {
 		return nil, ErrForbidden
 	}
 	var out []store.Triage
 	err := s.store.Tx(ctx, p, func(tx *store.Tx) error {
-		t, err := tx.GetTicketByNumber(ctx, number)
+		t, err := tx.GetTicketByRef(ctx, ref)
 		if err != nil {
 			return err
 		}
@@ -215,21 +215,21 @@ func (s *Service) PendingTriage(ctx context.Context, p store.Principal, number i
 }
 
 // ApplyTriage applies a suggestion's priority and type in one click.
-// Human agents only. It returns the ticket number.
-func (s *Service) ApplyTriage(ctx context.Context, p store.Principal, id int64) (int64, error) {
+// Human agents only. It returns the ticket's ref.
+func (s *Service) ApplyTriage(ctx context.Context, p store.Principal, id int64) (string, error) {
 	return s.decideTriage(ctx, p, id, "applied")
 }
 
 // DismissTriage drops a suggestion. Human agents only.
-func (s *Service) DismissTriage(ctx context.Context, p store.Principal, id int64) (int64, error) {
+func (s *Service) DismissTriage(ctx context.Context, p store.Principal, id int64) (string, error) {
 	return s.decideTriage(ctx, p, id, "dismissed")
 }
 
-func (s *Service) decideTriage(ctx context.Context, p store.Principal, id int64, status string) (int64, error) {
+func (s *Service) decideTriage(ctx context.Context, p store.Principal, id int64, status string) (string, error) {
 	if !p.IsHumanAgent() {
-		return 0, ErrForbidden
+		return "", ErrForbidden
 	}
-	var number int64
+	var ref string
 	err := s.store.Tx(ctx, p, func(tx *store.Tx) error {
 		tr, err := tx.GetTriage(ctx, id)
 		if err != nil {
@@ -239,7 +239,7 @@ func (s *Service) decideTriage(ctx context.Context, p store.Principal, id int64,
 		if err != nil {
 			return err
 		}
-		number = t.Number
+		ref = t.Ref
 		if err := tx.DecideTriage(ctx, id, status); err != nil {
 			return invalid("This suggestion was already handled.")
 		}
@@ -249,7 +249,7 @@ func (s *Service) decideTriage(ctx context.Context, p store.Principal, id int64,
 		if status != "applied" {
 			return nil
 		}
-		return s.updateTicket(ctx, tx, number, TicketUpdate{Priority: tr.Priority, Type: tr.Type})
+		return s.updateTicket(ctx, tx, ref, TicketUpdate{Priority: tr.Priority, Type: tr.Type})
 	})
-	return number, err
+	return ref, err
 }

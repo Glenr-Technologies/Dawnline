@@ -46,7 +46,6 @@ type Server struct {
 func New(cfg *config.Config, svc *service.Service, a *auth.Auth, o *auth.OIDC, log *slog.Logger) *Server {
 	s := &Server{cfg: cfg, svc: svc, auth: a, oidc: o, log: log}
 	s.pages = parsePages(template.FuncMap{
-		"ref":      svc.Ref,
 		"markdown": markdown,
 		"date":     func(t time.Time) string { return t.Format("2 Jan 2006 15:04") },
 		"status":   statusLabel,
@@ -117,6 +116,7 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /admin/orgs", s.signedIn(s.orgsPage))
 	mux.HandleFunc("POST /admin/orgs", s.signedIn(s.createOrg))
 	mux.HandleFunc("GET /admin/orgs/{id}", s.signedIn(s.orgPage))
+	mux.HandleFunc("POST /admin/orgs/{id}/prefix", s.signedIn(s.setTicketPrefix))
 	mux.HandleFunc("POST /admin/orgs/{id}/members", s.signedIn(s.addMember))
 	mux.HandleFunc("POST /admin/orgs/{id}/members/{user}/remove", s.signedIn(s.removeMember))
 }
@@ -282,7 +282,7 @@ func (s *Server) orgsPage(w http.ResponseWriter, r *http.Request, p store.Princi
 }
 
 func (s *Server) createOrg(w http.ResponseWriter, r *http.Request, p store.Principal) {
-	org, err := s.svc.CreateOrg(r.Context(), p, r.FormValue("name"))
+	org, err := s.svc.CreateOrg(r.Context(), p, r.FormValue("name"), r.FormValue("prefix"))
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -303,6 +303,15 @@ func (s *Server) orgPage(w http.ResponseWriter, r *http.Request, p store.Princip
 	s.render(w, r, http.StatusOK, "org", org.Name, map[string]any{
 		"Org": org, "Members": members, "Manual": s.cfg.OrgSource == "manual",
 	})
+}
+
+func (s *Server) setTicketPrefix(w http.ResponseWriter, r *http.Request, p store.Principal) {
+	id := pathID(r, "id")
+	if err := s.svc.SetTicketPrefix(r.Context(), p, id, r.FormValue("prefix")); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	back(w, r, "/admin/orgs/"+strconv.FormatInt(id, 10), "Ticket prefix saved.")
 }
 
 func (s *Server) addMember(w http.ResponseWriter, r *http.Request, p store.Principal) {

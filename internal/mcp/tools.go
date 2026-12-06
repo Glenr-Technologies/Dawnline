@@ -53,7 +53,7 @@ func enum(desc string, values ...string) map[string]any {
 	return map[string]any{"type": "string", "description": desc, "enum": values}
 }
 
-var refProp = str("Ticket reference, such as SUP-42")
+var refProp = str("Ticket reference, such as ACME-42")
 
 func (s *Server) tools() []Tool {
 	return []Tool{
@@ -108,15 +108,15 @@ func (s *Server) tools() []Tool {
 			Schema:      Schema([]string{"ref"}, map[string]any{"ref": refProp}),
 			Allowed:     anyone,
 			Call: func(ctx context.Context, p store.Principal, args json.RawMessage) (any, error) {
-				n, err := s.ref(args)
+				ref, err := s.ref(args)
 				if err != nil {
 					return nil, err
 				}
-				v, err := s.svc.GetTicket(ctx, p, n)
+				v, err := s.svc.GetTicket(ctx, p, ref)
 				if err != nil {
 					return nil, err
 				}
-				t := api.TicketView(s.svc, v.Ticket)
+				t := api.TicketView(v.Ticket)
 				for _, c := range v.Comments {
 					t.Comments = append(t.Comments, api.CommentView(c))
 				}
@@ -153,7 +153,7 @@ func (s *Server) tools() []Tool {
 				if err != nil {
 					return nil, err
 				}
-				return api.TicketView(s.svc, t), nil
+				return api.TicketView(t), nil
 			},
 		},
 		{
@@ -165,14 +165,14 @@ func (s *Server) tools() []Tool {
 				var in struct {
 					Body string `json:"body"`
 				}
-				n, err := s.ref(args)
+				ref, err := s.ref(args)
 				if err == nil {
 					err = Bind(args, &in)
 				}
 				if err != nil {
 					return nil, err
 				}
-				c, err := s.svc.Reply(ctx, p, n, in.Body)
+				c, err := s.svc.Reply(ctx, p, ref, in.Body)
 				if err != nil {
 					return nil, err
 				}
@@ -185,9 +185,9 @@ func (s *Server) tools() []Tool {
 			Schema:      Schema([]string{"ref"}, map[string]any{"ref": refProp}),
 			Allowed:     human,
 			Call: func(ctx context.Context, p store.Principal, args json.RawMessage) (any, error) {
-				n, err := s.ref(args)
+				ref, err := s.ref(args)
 				if err == nil {
-					err = s.svc.Reopen(ctx, p, n)
+					err = s.svc.Reopen(ctx, p, ref)
 				}
 				return map[string]any{"reopened": err == nil}, err
 			},
@@ -216,7 +216,7 @@ func (s *Server) tools() []Tool {
 				drafts, err := s.svc.PendingDrafts(ctx, p)
 				out := make([]api.Draft, len(drafts))
 				for i, d := range drafts {
-					out[i] = api.DraftView(s.svc, d)
+					out[i] = api.DraftView(d)
 				}
 				return map[string]any{"drafts": out}, err
 			},
@@ -252,14 +252,14 @@ func (s *Server) tools() []Tool {
 				var in struct {
 					Body string `json:"body"`
 				}
-				n, err := s.ref(args)
+				ref, err := s.ref(args)
 				if err == nil {
 					err = Bind(args, &in)
 				}
 				if err != nil {
 					return nil, err
 				}
-				c, err := s.svc.AddNote(ctx, p, n, in.Body)
+				c, err := s.svc.AddNote(ctx, p, ref, in.Body)
 				if err != nil {
 					return nil, err
 				}
@@ -276,18 +276,18 @@ func (s *Server) tools() []Tool {
 				var in struct {
 					Body string `json:"body"`
 				}
-				n, err := s.ref(args)
+				ref, err := s.ref(args)
 				if err == nil {
 					err = Bind(args, &in)
 				}
 				if err != nil {
 					return nil, err
 				}
-				d, err := s.svc.ProposeDraft(ctx, p, n, in.Body)
+				d, err := s.svc.ProposeDraft(ctx, p, ref, in.Body)
 				if err != nil {
 					return nil, err
 				}
-				return api.DraftView(s.svc, d), nil
+				return api.DraftView(d), nil
 			},
 		},
 		{
@@ -307,7 +307,7 @@ func (s *Server) tools() []Tool {
 				if err != nil {
 					return nil, err
 				}
-				return api.KnowledgeView(s.svc, k), nil
+				return api.KnowledgeView(k), nil
 			},
 		},
 		{
@@ -323,14 +323,14 @@ func (s *Server) tools() []Tool {
 					Problem  string `json:"problem"`
 					Solution string `json:"solution"`
 				}
-				n, err := s.ref(args)
+				ref, err := s.ref(args)
 				if err == nil {
 					err = Bind(args, &in)
 				}
 				if err != nil {
 					return nil, err
 				}
-				id, err := s.svc.ProposeSolution(ctx, p, n, in.Problem, in.Solution)
+				id, err := s.svc.ProposeSolution(ctx, p, ref, in.Problem, in.Solution)
 				if err != nil {
 					return nil, err
 				}
@@ -349,34 +349,32 @@ func (s *Server) tools() []Tool {
 			Allowed: aiAgent,
 			Call: func(ctx context.Context, p store.Principal, args json.RawMessage) (any, error) {
 				var in service.TriageInput
-				n, err := s.ref(args)
+				ref, err := s.ref(args)
 				if err == nil {
 					err = Bind(args, &in)
 				}
 				if err != nil {
 					return nil, err
 				}
-				tr, err := s.svc.SuggestTriage(ctx, p, n, in)
+				tr, err := s.svc.SuggestTriage(ctx, p, ref, in)
 				return map[string]any{"id": tr.ID, "status": tr.Status}, err
 			},
 		},
 	}
 }
 
-func (s *Server) ref(args json.RawMessage) (int64, error) {
+func (s *Server) ref(args json.RawMessage) (string, error) {
 	var in struct {
 		Ref string `json:"ref"`
 	}
-	if err := Bind(args, &in); err != nil {
-		return 0, err
-	}
-	return s.svc.ParseRef(in.Ref)
+	err := Bind(args, &in)
+	return in.Ref, err
 }
 
 func (s *Server) ticketList(tickets []store.Ticket) map[string]any {
 	out := make([]api.Ticket, len(tickets))
 	for i, t := range tickets {
-		out[i] = api.TicketView(s.svc, t)
+		out[i] = api.TicketView(t)
 	}
 	return map[string]any{"tickets": out}
 }

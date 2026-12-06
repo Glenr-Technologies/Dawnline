@@ -336,8 +336,7 @@ func TestIsolationAIRetrieval(t *testing.T) {
 	ctx := context.Background()
 	svc := f.app.Service()
 	resolve := func(ref string) {
-		n, _ := svc.ParseRef(ref)
-		if err := svc.UpdateTicket(ctx, f.sam.p, n, service.TicketUpdate{Status: "resolved"}); err != nil {
+		if err := svc.UpdateTicket(ctx, f.sam.p, ref, service.TicketUpdate{Status: "resolved"}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -412,7 +411,7 @@ func TestIsolationEmail(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
 	box := &mailbox{}
-	n := &mail.Notifier{Store: f.store, Sender: box, BaseURL: f.srv.URL, Brand: "Support", Ref: f.app.Service().Ref}
+	n := &mail.Notifier{Store: f.store, Sender: box, BaseURL: f.srv.URL, Brand: "Support"}
 	if err := n.RunOnce(ctx); err != nil {
 		t.Fatal(err)
 	}

@@ -62,8 +62,8 @@
   {{range .Data.Tickets}}
     <tr>
       <td>
-        <a class="row-link" href="/tickets/{{ref .Number}}">{{.Title}}</a>
-        <span class="sub"><span class="key">{{ref .Number}}</span> · {{.OrgName}} · {{.Type}} · {{.RequesterName}}</span>
+        <a class="row-link" href="/tickets/{{.Ref}}">{{.Title}}</a>
+        <span class="sub"><span class="key">{{.Ref}}</span> · {{.OrgName}} · {{.Type}} · {{.RequesterName}}</span>
       </td>
       <td>{{template "priority" .Priority}}</td>
       <td>{{template "status" .Status}}</td>

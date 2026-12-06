@@ -28,7 +28,6 @@ type Notifier struct {
 	Sender  Sender
 	BaseURL string
 	Brand   string
-	Ref     func(number int64) string
 
 	tries map[int64]int
 }
@@ -179,7 +178,7 @@ func (n *Notifier) toRequester(ctx context.Context, tx *store.Tx, ticketID int64
 
 // ticketMessage adds the ticket reference, title and link.
 func (n *Notifier) ticketMessage(t store.Ticket, to store.Recipient, m Message) Message {
-	ref := n.Ref(t.Number)
+	ref := t.Ref
 	m.To = to
 	m.Subject = fmt.Sprintf("[%s] %s: %s", ref, m.Subject, t.Title)
 	m.Body = strings.TrimRight(m.Body, "\n") + fmt.Sprintf("\n\nView the ticket: %s/tickets/%s\n%s", n.BaseURL, ref, footer)

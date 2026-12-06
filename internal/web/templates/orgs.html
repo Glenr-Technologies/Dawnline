@@ -10,12 +10,12 @@
 <div class="split">
 <div class="panel table-wrap">
 <table>
-  <thead><tr><th>Name</th><th>IdP ID</th><th class="num">Created</th></tr></thead>
+  <thead><tr><th>Name</th><th>Ticket prefix</th><th class="num">Tickets</th><th>IdP ID</th><th class="num">Created</th></tr></thead>
   <tbody>
   {{range .Data.Orgs}}
-    <tr><td><span class="who">{{template "avatar" (dict "Name" .Name "Kind" "customer sm")}}<a class="row-link" href="/admin/orgs/{{.ID}}">{{.Name}}</a></span></td><td class="muted">{{with .ExternalID}}<code>{{.}}</code>{{end}}</td><td class="num muted nowrap">{{date .CreatedAt}}</td></tr>
+    <tr><td><span class="who">{{template "avatar" (dict "Name" .Name "Kind" "customer sm")}}<a class="row-link" href="/admin/orgs/{{.ID}}">{{.Name}}</a></span></td><td><span class="pill">{{.TicketPrefix}}</span></td><td class="num">{{.TicketCount}}</td><td class="muted">{{with .ExternalID}}<code>{{.}}</code>{{end}}</td><td class="num muted nowrap">{{date .CreatedAt}}</td></tr>
   {{else}}
-    <tr><td colspan="3"><div class="empty">{{template "icon" "building"}}<strong>No orgs yet</strong></div></td></tr>
+    <tr><td colspan="5"><div class="empty">{{template "icon" "building"}}<strong>No orgs yet</strong></div></td></tr>
   {{end}}
   </tbody>
 </table>
@@ -24,6 +24,8 @@
 <form method="post" action="/admin/orgs" class="card">
   <h3>New org</h3>
   <label>Name <input name="name" required placeholder="Acme Test"></label>
+  <label>Ticket prefix <input name="prefix" maxlength="10" pattern="[A-Za-z][A-Za-z0-9]{1,9}" placeholder="From the name" title="2 to 10 letters or digits, starting with a letter">
+    <span class="hint">Tickets are numbered like ACME-1. Leave empty to derive it from the name.</span></label>
   <button>Create</button>
 </form>
 {{end}}

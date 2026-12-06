@@ -16,6 +16,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/glenr-technologies/dawnline/internal/mail"
 	"github.com/glenr-technologies/dawnline/internal/service"
 )
 
@@ -395,5 +396,50 @@ func TestIsolationAIRetrieval(t *testing.T) {
 		if code, _ := c.api("GET", "/api/v1/knowledge?q=cache", nil); code == http.StatusOK {
 			t.Errorf("%s searches knowledge", c.p.Name)
 		}
+	}
+}
+
+// mailbox records notifications instead of sending them.
+type mailbox struct{ sent []mail.Message }
+
+func (m *mailbox) Send(ctx context.Context, msg mail.Message) error {
+	m.sent = append(m.sent, msg)
+	return nil
+}
+
+// Emails: each message goes to one person, and only about their own org.
+func TestIsolationEmail(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	box := &mailbox{}
+	n := &mail.Notifier{Store: f.store, Sender: box, BaseURL: f.srv.URL, Brand: "Support", Ref: f.app.Service().Ref}
+	if err := n.RunOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	acme := f.alice.createTicket("Acme mail")
+	globex := f.gary.createTicket("GLOBEX-MAIL-SECRET")
+	for _, ref := range []string{acme, globex} {
+		if code, _ := f.sam.api("POST", "/api/v1/tickets/"+ref+"/replies", map[string]any{"body": "Reply on " + ref}); code != http.StatusCreated {
+			t.Fatalf("agent reply on %s: %d", ref, code)
+		}
+	}
+	if code, _ := f.sam.api("POST", "/api/v1/tickets/"+acme+"/notes", map[string]any{"body": "NOTE-SECRET"}); code != http.StatusCreated {
+		t.Fatalf("note: %d", code)
+	}
+	if err := n.RunOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range box.sent {
+		body := m.Subject + m.Body
+		if strings.Contains(body, "NOTE-SECRET") {
+			t.Error("an internal note was emailed")
+		}
+		if m.To.Email != "gary@example.com" && strings.Contains(body, "GLOBEX") {
+			t.Errorf("%s got a Globex ticket by email", m.To.Email)
+		}
+	}
+	if len(box.sent) != 2 {
+		t.Errorf("want one mail per requester, got %d", len(box.sent))
 	}
 }

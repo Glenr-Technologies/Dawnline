@@ -14,6 +14,7 @@ import (
 	"github.com/glenr-technologies/dawnline/internal/api"
 	"github.com/glenr-technologies/dawnline/internal/auth"
 	"github.com/glenr-technologies/dawnline/internal/config"
+	"github.com/glenr-technologies/dawnline/internal/events"
 	"github.com/glenr-technologies/dawnline/internal/service"
 	"github.com/glenr-technologies/dawnline/internal/store"
 	"github.com/glenr-technologies/dawnline/internal/web"
@@ -27,6 +28,8 @@ type App struct {
 	svc     *service.Service
 	auth    *auth.Auth
 	handler http.Handler
+
+	dispatcher *events.Dispatcher
 }
 
 // New builds the portal. It reaches the identity provider when one is set.
@@ -34,6 +37,10 @@ func New(ctx context.Context, cfg *config.Config, st *store.Store, log *slog.Log
 	a := &App{cfg: cfg, store: st, log: log}
 	a.svc = service.New(st, cfg.TicketPrefix)
 	a.auth = auth.New(cfg, st)
+	a.dispatcher = &events.Dispatcher{
+		Store: st, BaseURL: cfg.BaseURL.String(), Log: log,
+		Client: &http.Client{Timeout: 15 * time.Second},
+	}
 
 	var oidc *auth.OIDC
 	if cfg.OIDC.Issuer != "" {
@@ -48,11 +55,11 @@ func New(ctx context.Context, cfg *config.Config, st *store.Store, log *slog.Log
 	mux.HandleFunc("GET /readyz", a.readyz)
 	mux.HandleFunc("GET /brand-colour.css", a.brandColour)
 	web.New(cfg, a.svc, a.auth, oidc, log).Register(mux)
-	api.New(a.svc, log).Register(mux)
+	api.New(a.svc, cfg.BaseURL.String(), log).Register(mux)
 
 	// Requests run through these from the outside in.
 	var h http.Handler = mux
-	h = a.auth.Sessions(h)
+	h = a.auth.Middleware(h)
 	h = http.NewCrossOriginProtection().Handler(h)
 	h = securityHeaders(h)
 	h = a.logRequests(h)

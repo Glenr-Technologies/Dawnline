@@ -81,3 +81,6 @@ details > summary { cursor: pointer; font-weight: 600; }
 details[open] > summary { margin-bottom: 1rem; }
 label.check { display: flex; gap: .5rem; align-items: center; }
 label.check input { width: auto; margin: 0; }
+
+.secret { border-color: var(--warn); background: #fff8c5; }
+.secret pre { white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }

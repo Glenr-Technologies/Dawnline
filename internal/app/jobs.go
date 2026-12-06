@@ -14,6 +14,7 @@ import (
 func (a *App) RunJobs(ctx context.Context) {
 	go a.every(ctx, time.Hour, "auto-close", a.autoClose)
 	go a.every(ctx, time.Hour, "session cleanup", a.cleanSessions)
+	go a.dispatcher.Run(ctx, 2*time.Second)
 	<-ctx.Done()
 }
 

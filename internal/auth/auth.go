@@ -6,14 +6,13 @@ package auth
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/glenr-technologies/dawnline/internal/config"
+	"github.com/glenr-technologies/dawnline/internal/service"
 	"github.com/glenr-technologies/dawnline/internal/store"
 )
 
@@ -136,9 +135,20 @@ func (a *Auth) SignOut(w http.ResponseWriter, r *http.Request) error {
 	return err
 }
 
-// Sessions is middleware that puts the signed-in user, if any, on the request.
-func (a *Auth) Sessions(next http.Handler) http.Handler {
+// Middleware puts the caller, if any, on the request. A bearer token
+// wins over a session cookie. A bad token is rejected outright.
+func (a *Auth) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if token, ok := bearerToken(r); ok {
+			p, err := a.tokenPrincipal(r.Context(), token)
+			if err != nil {
+				w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
+				http.Error(w, `{"error":"Invalid or expired token."}`, http.StatusUnauthorized)
+				return
+			}
+			next.ServeHTTP(w, r.WithContext(WithPrincipal(r.Context(), p)))
+			return
+		}
 		c, err := r.Cookie(a.cookieName())
 		if err != nil {
 			next.ServeHTTP(w, r)
@@ -169,15 +179,30 @@ func (a *Auth) Sessions(next http.Handler) http.Handler {
 	})
 }
 
-// randomToken returns 32 random bytes, base64url encoded.
-func randomToken() string {
-	b := make([]byte, 32)
-	_, _ = rand.Read(b)
-	return base64.RawURLEncoding.EncodeToString(b)
+func bearerToken(r *http.Request) (string, bool) {
+	h := r.Header.Get("Authorization")
+	if len(h) < 7 || !strings.EqualFold(h[:7], "bearer ") {
+		return "", false
+	}
+	return strings.TrimSpace(h[7:]), true
 }
 
-// hashToken is how tokens are stored: only the hash, never the token.
-func hashToken(token string) []byte {
-	h := sha256.Sum256([]byte(token))
-	return h[:]
+// tokenPrincipal resolves an API token to its caller.
+func (a *Auth) tokenPrincipal(ctx context.Context, token string) (store.Principal, error) {
+	var p store.Principal
+	err := a.store.Tx(ctx, store.System(), func(tx *store.Tx) error {
+		switch {
+		case strings.HasPrefix(token, service.AgentTokenPrefix):
+			sa, err := tx.ServiceAccountByToken(ctx, service.HashToken(token))
+			p = sa.Principal()
+			return err
+		default:
+			return store.ErrNotFound
+		}
+	})
+	return p, err
 }
+
+func randomToken() string { return service.NewToken("") }
+
+func hashToken(token string) []byte { return service.HashToken(token) }

@@ -24,13 +24,14 @@ var openapi []byte
 
 // API serves the REST endpoints.
 type API struct {
-	svc *service.Service
-	log *slog.Logger
+	svc     *service.Service
+	baseURL string
+	log     *slog.Logger
 }
 
-// New returns an API.
-func New(svc *service.Service, log *slog.Logger) *API {
-	return &API{svc: svc, log: log}
+// New returns an API. baseURL is the portal's address, used in events.
+func New(svc *service.Service, baseURL string, log *slog.Logger) *API {
+	return &API{svc: svc, baseURL: baseURL, log: log}
 }
 
 // Register adds the API routes to mux.
@@ -46,6 +47,11 @@ func (a *API) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/tickets/{ref}/replies", a.authed(a.reply))
 	mux.HandleFunc("POST /api/v1/tickets/{ref}/reopen", a.authed(a.reopen))
 	mux.HandleFunc("GET /api/v1/announcements", a.authed(a.listAnnouncements))
+
+	// The Agent API: what AI agents use, scoped by their service account.
+	mux.HandleFunc("POST /api/v1/tickets/{ref}/notes", a.authed(a.addNote))
+	mux.HandleFunc("GET /api/v1/orgs/{id}/history", a.authed(a.orgHistory))
+	mux.HandleFunc("GET /api/v1/events", a.authed(a.listEvents))
 }
 
 type handler func(w http.ResponseWriter, r *http.Request, p store.Principal)

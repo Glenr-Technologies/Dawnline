@@ -113,3 +113,34 @@ func TestAgentWorkspace(t *testing.T) {
 		t.Errorf("agent audit page = %d, want 403", code)
 	}
 }
+
+func TestAdminSetsUpAgentsAndWebhooks(t *testing.T) {
+	f := newFixture(t)
+	res := f.ada.post("/admin/agents", url.Values{"name": {"Triage bot"}, "all_orgs": {"on"}})
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("create agent = %d", res.StatusCode)
+	}
+	if code, body := f.ada.get("/admin/agents"); code != http.StatusOK || !strings.Contains(body, "Triage bot") {
+		t.Errorf("agents page %d", code)
+	}
+	res = f.ada.post("/admin/webhooks", url.Values{"url": {"https://hooks.example.com/x"}, "event_types": {"ticket.created"}})
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("create webhook = %d", res.StatusCode)
+	}
+	if code, body := f.ada.get("/admin/webhooks"); code != http.StatusOK || !strings.Contains(body, "hooks.example.com") {
+		t.Errorf("webhooks page %d", code)
+	}
+	for _, path := range []string{"/admin/agents", "/admin/webhooks"} {
+		if code, _ := f.sam.get(path); code != http.StatusForbidden {
+			t.Errorf("agent on %s = %d, want 403", path, code)
+		}
+	}
+}
+
+func TestBadBearerTokenIsRejected(t *testing.T) {
+	f := newFixture(t)
+	bad := &client{t: t, base: f.srv.URL, http: &http.Client{}, token: "dla_nope"}
+	if code, _ := bad.api("GET", "/api/v1/tickets", nil); code != http.StatusUnauthorized {
+		t.Errorf("bad token = %d, want 401", code)
+	}
+}

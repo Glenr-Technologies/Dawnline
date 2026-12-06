@@ -55,8 +55,12 @@ func (s *Service) PublishAnnouncement(ctx context.Context, p store.Principal, in
 		if err != nil {
 			return err
 		}
-		return tx.Audit(ctx, "announcement.published", nil, nil,
+		err = tx.Audit(ctx, "announcement.published", nil, nil,
 			map[string]any{"announcement_id": a.ID, "orgs": in.OrgIDs, "email": in.Email})
+		if err != nil {
+			return err
+		}
+		return tx.AddEvent(ctx, "announcement.published", nil, map[string]any{"announcement_id": a.ID, "kind": a.Kind})
 	})
 	return a, err
 }

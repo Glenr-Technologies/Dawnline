@@ -48,6 +48,7 @@ func New(cfg *config.Config, svc *service.Service, a *auth.Auth, o *auth.OIDC, l
 		"status":   statusLabel,
 		"lower":    strings.ToLower,
 		"deref":    func(p *int64) int64 { return *p },
+		"join":     strings.Join,
 	})
 	return s
 }
@@ -78,6 +79,13 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /tickets/{ref}/notes", s.signedIn(s.addNote))
 	mux.HandleFunc("GET /announcements", s.signedIn(s.announcementsPage))
 	mux.HandleFunc("POST /announcements", s.signedIn(s.publishAnnouncement))
+	mux.HandleFunc("GET /admin/agents", s.signedIn(s.agentsPage))
+	mux.HandleFunc("POST /admin/agents", s.signedIn(s.createAgent))
+	mux.HandleFunc("POST /admin/agents/{id}/disable", s.signedIn(s.disableAgent))
+	mux.HandleFunc("GET /admin/webhooks", s.signedIn(s.webhooksPage))
+	mux.HandleFunc("POST /admin/webhooks", s.signedIn(s.createWebhook))
+	mux.HandleFunc("POST /admin/webhooks/{id}/delete", s.signedIn(s.deleteWebhook))
+	mux.HandleFunc("POST /admin/deliveries/{id}/retry", s.signedIn(s.retryDelivery))
 	mux.HandleFunc("GET /admin/audit", s.signedIn(s.auditPage))
 
 	mux.HandleFunc("GET /admin/orgs", s.signedIn(s.orgsPage))

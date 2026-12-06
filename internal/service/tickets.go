@@ -110,7 +110,10 @@ func (s *Service) CreateTicket(ctx context.Context, p store.Principal, in Ticket
 		if t, err = tx.CreateTicket(ctx, n); err != nil {
 			return err
 		}
-		return tx.Audit(ctx, "ticket.created", &t.OrgID, &t.ID, map[string]any{"number": t.Number})
+		if err := tx.Audit(ctx, "ticket.created", &t.OrgID, &t.ID, map[string]any{"number": t.Number}); err != nil {
+			return err
+		}
+		return s.emit(ctx, tx, "ticket.created", t, nil)
 	})
 	return t, err
 }
@@ -172,7 +175,7 @@ func (s *Service) Reply(ctx context.Context, p store.Principal, number int64, bo
 		if err != nil {
 			return err
 		}
-		if err := tx.Audit(ctx, "comment.created", &t.OrgID, &t.ID, map[string]any{"comment_id": c.ID, "kind": "public"}); err != nil {
+		if err := s.recordComment(ctx, tx, t, c); err != nil {
 			return err
 		}
 		next := nextStatusAfterReply(t.Status, p.IsCustomer())
@@ -217,7 +220,12 @@ func (s *Service) setStatus(ctx context.Context, tx *store.Tx, t store.Ticket, s
 	if err := tx.SetTicketStatus(ctx, t.ID, status); err != nil {
 		return err
 	}
-	return tx.Audit(ctx, "ticket.status_changed", &t.OrgID, &t.ID, map[string]any{"from": t.Status, "to": status})
+	if err := tx.Audit(ctx, "ticket.status_changed", &t.OrgID, &t.ID, map[string]any{"from": t.Status, "to": status}); err != nil {
+		return err
+	}
+	from := t.Status
+	t.Status = status
+	return s.emit(ctx, tx, "ticket.status_changed", t, map[string]any{"previous_status": from})
 }
 
 // AutoClose closes tickets that have been resolved for longer than after.
@@ -233,6 +241,9 @@ func (s *Service) AutoClose(ctx context.Context, after time.Duration) (int, erro
 			err := tx.Audit(ctx, "ticket.status_changed", &t.OrgID, &t.ID,
 				map[string]any{"from": "resolved", "to": "closed", "reason": "auto-close"})
 			if err != nil {
+				return err
+			}
+			if err := s.emit(ctx, tx, "ticket.status_changed", t, map[string]any{"previous_status": "resolved"}); err != nil {
 				return err
 			}
 		}
@@ -308,6 +319,12 @@ func (s *Service) UpdateTicket(ctx context.Context, p store.Principal, number in
 			if err := tx.Audit(ctx, "ticket.updated", &t.OrgID, &t.ID, changed); err != nil {
 				return err
 			}
+			if t, err = tx.GetTicket(ctx, t.ID); err != nil {
+				return err
+			}
+			if err := s.emit(ctx, tx, "ticket.updated", t, map[string]any{"changed": keys(changed)}); err != nil {
+				return err
+			}
 		}
 		if u.Status != "" && u.Status != t.Status {
 			return s.setStatus(ctx, tx, t, u.Status)
@@ -336,7 +353,7 @@ func (s *Service) AddNote(ctx context.Context, p store.Principal, number int64, 
 		if err != nil {
 			return err
 		}
-		return tx.Audit(ctx, "comment.created", &t.OrgID, &t.ID, map[string]any{"comment_id": c.ID, "kind": "internal"})
+		return s.recordComment(ctx, tx, t, c)
 	})
 	return c, err
 }
@@ -367,6 +384,15 @@ func (s *Service) ListAudit(ctx context.Context, p store.Principal, before int64
 		return err
 	})
 	return out, err
+}
+
+// recordComment writes the audit entry and event for a new comment.
+func (s *Service) recordComment(ctx context.Context, tx *store.Tx, t store.Ticket, c store.Comment) error {
+	detail := map[string]any{"comment_id": c.ID, "kind": c.Kind}
+	if err := tx.Audit(ctx, "comment.created", &t.OrgID, &t.ID, detail); err != nil {
+		return err
+	}
+	return s.emit(ctx, tx, "comment.created", t, detail)
 }
 
 func deref(p *int64) int64 {

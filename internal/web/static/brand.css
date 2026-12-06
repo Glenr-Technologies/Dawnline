@@ -73,3 +73,11 @@ form.inline { display: inline; }
 .sidebar .card { margin-top: 0; }
 .sidebar h2 { margin-top: 0; }
 .note-form textarea { min-height: 5rem; }
+
+.banner { padding: .5rem 1rem; text-align: center; background: #ddf4ff; border-bottom: 1px solid #b6e3ff; }
+.banner.maintenance, .badge.maintenance { background: #fff8c5; border-color: #f2e08f; }
+.banner.incident, .badge.incident { background: #ffebe9; border-color: #ffcecb; }
+details > summary { cursor: pointer; font-weight: 600; }
+details[open] > summary { margin-bottom: 1rem; }
+label.check { display: flex; gap: .5rem; align-items: center; }
+label.check input { width: auto; margin: 0; }

@@ -110,3 +110,23 @@ func TestRowLevelSecurityOnTicketsAndComments(t *testing.T) {
 		t.Error("customer wrote an internal note")
 	}
 }
+
+func TestRowLevelSecurityOnAnnouncements(t *testing.T) {
+	s, seed := testdb.Seeded(t)
+	ctx := context.Background()
+	err := s.Tx(ctx, seed.Sam, func(tx *store.Tx) error {
+		_, err := tx.CreateAnnouncement(ctx, store.NewAnnouncement{Title: "a", Body: "b", Kind: "info", OrgIDs: []int64{seed.Globex}})
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	s.Tx(ctx, seed.Alice, func(tx *store.Tx) error {
+		n, err = tx.CountVisible(ctx, "announcements")
+		return err
+	})
+	if n != 0 {
+		t.Errorf("Acme customer sees %d Globex announcements through RLS", n)
+	}
+}

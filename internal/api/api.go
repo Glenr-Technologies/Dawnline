@@ -45,6 +45,7 @@ func (a *API) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/tickets/{ref}", a.authed(a.getTicket))
 	mux.HandleFunc("POST /api/v1/tickets/{ref}/replies", a.authed(a.reply))
 	mux.HandleFunc("POST /api/v1/tickets/{ref}/reopen", a.authed(a.reopen))
+	mux.HandleFunc("GET /api/v1/announcements", a.authed(a.listAnnouncements))
 }
 
 type handler func(w http.ResponseWriter, r *http.Request, p store.Principal)
@@ -272,4 +273,26 @@ func (a *API) reopen(w http.ResponseWriter, r *http.Request, p store.Principal) 
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+type announcementJSON struct {
+	ID          int64      `json:"id"`
+	Title       string     `json:"title"`
+	Body        string     `json:"body"`
+	Kind        string     `json:"kind"`
+	BannerUntil *time.Time `json:"banner_until,omitempty"`
+	CreatedAt   time.Time  `json:"created_at"`
+}
+
+func (a *API) listAnnouncements(w http.ResponseWriter, r *http.Request, p store.Principal) {
+	list, err := a.svc.ListAnnouncements(r.Context(), p)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	out := make([]announcementJSON, len(list))
+	for i, an := range list {
+		out[i] = announcementJSON{an.ID, an.Title, an.Body, an.Kind, an.BannerUntil, an.CreatedAt}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"announcements": out})
 }

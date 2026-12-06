@@ -10,7 +10,7 @@ import (
 )
 
 // rlsTables are the tables guarded by row-level security.
-var rlsTables = []string{"orgs", "memberships", "tickets", "comments"}
+var rlsTables = []string{"orgs", "memberships", "tickets", "comments", "announcements"}
 
 // CountVisible counts the rows of table that row-level security lets the
 // caller see. It adds no filter of its own, which is the point: tests use

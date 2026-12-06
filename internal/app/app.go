@@ -47,7 +47,7 @@ var Version = "dev"
 // New builds the portal. It reaches the identity provider when one is set.
 func New(ctx context.Context, cfg *config.Config, st *store.Store, log *slog.Logger) (*App, error) {
 	a := &App{cfg: cfg, store: st, log: log, refresh: make(chan struct{}, 1)}
-	a.svc = service.New(st, cfg.TicketPrefix)
+	a.svc = service.New(st)
 	a.auth = auth.New(cfg, st)
 	a.dispatcher = &events.Dispatcher{
 		Store: st, BaseURL: cfg.BaseURL.String(), Log: log,
@@ -64,7 +64,7 @@ func New(ctx context.Context, cfg *config.Config, st *store.Store, log *slog.Log
 
 	if cfg.SMTP.Enabled() {
 		a.mailer = &mail.Notifier{
-			Store: st, BaseURL: cfg.BaseURL.String(), Brand: cfg.Brand.Name, Ref: a.svc.Ref,
+			Store: st, BaseURL: cfg.BaseURL.String(), Brand: cfg.Brand.Name,
 			Sender: &mail.SMTP{Cfg: cfg.SMTP, FromName: cfg.Brand.Name},
 		}
 	}

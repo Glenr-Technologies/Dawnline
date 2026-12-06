@@ -26,15 +26,15 @@ func TestDraftApprovalPublishesWithLabel(t *testing.T) {
 	svc, seed, bot := withBot(t)
 	tk := mustCreate(t, svc, seed.Alice, question("How do I reset my key?"))
 
-	d, err := svc.ProposeDraft(ctx, bot, tk.Number, "Go to Settings > Keys.")
+	d, err := svc.ProposeDraft(ctx, bot, tk.Ref, "Go to Settings > Keys.")
 	if err != nil {
 		t.Fatal(err)
 	}
 	// The customer sees nothing yet.
-	if v, _ := svc.GetTicket(ctx, seed.Alice, tk.Number); len(v.Comments) != 0 {
+	if v, _ := svc.GetTicket(ctx, seed.Alice, tk.Ref); len(v.Comments) != 0 {
 		t.Fatal("customer sees an unapproved draft")
 	}
-	if _, err := svc.TicketDrafts(ctx, seed.Alice, tk.Number); !errors.Is(err, service.ErrForbidden) {
+	if _, err := svc.TicketDrafts(ctx, seed.Alice, tk.Ref); !errors.Is(err, service.ErrForbidden) {
 		t.Errorf("customer listing drafts: %v", err)
 	}
 
@@ -45,11 +45,11 @@ func TestDraftApprovalPublishesWithLabel(t *testing.T) {
 	if c.Kind != "public" || c.ReviewedBy != "Sam Support" || c.AuthorName != "Sam Support" {
 		t.Errorf("published comment = %+v", c)
 	}
-	v, _ := svc.GetTicket(ctx, seed.Alice, tk.Number)
+	v, _ := svc.GetTicket(ctx, seed.Alice, tk.Ref)
 	if len(v.Comments) != 1 || v.Ticket.Status != "open" {
 		t.Errorf("customer sees %d comments, status %s", len(v.Comments), v.Ticket.Status)
 	}
-	drafts, _ := svc.TicketDrafts(ctx, seed.Sam, tk.Number)
+	drafts, _ := svc.TicketDrafts(ctx, seed.Sam, tk.Ref)
 	if got := drafts[0]; got.Status != "approved" || !got.Edited() || got.Body != "Go to Settings > Keys." {
 		t.Errorf("draft record = %+v", got)
 	}
@@ -63,14 +63,14 @@ func TestDraftApprovalPublishesWithLabel(t *testing.T) {
 func TestOnlyHumansApproveAndOnlyBotsPropose(t *testing.T) {
 	svc, seed, bot := withBot(t)
 	tk := mustCreate(t, svc, seed.Alice, question("x"))
-	d, _ := svc.ProposeDraft(ctx, bot, tk.Number, "Answer")
+	d, _ := svc.ProposeDraft(ctx, bot, tk.Ref, "Answer")
 
 	for name, p := range map[string]store.Principal{"customer": seed.Alice, "bot": bot} {
 		if _, err := svc.ApproveDraft(ctx, p, d.ID, "Answer"); !errors.Is(err, service.ErrForbidden) {
 			t.Errorf("%s approving: %v", name, err)
 		}
 	}
-	if _, err := svc.ProposeDraft(ctx, seed.Sam, tk.Number, "x"); !errors.Is(err, service.ErrForbidden) {
+	if _, err := svc.ProposeDraft(ctx, seed.Sam, tk.Ref, "x"); !errors.Is(err, service.ErrForbidden) {
 		t.Errorf("human proposing: %v", err)
 	}
 }
@@ -78,8 +78,8 @@ func TestOnlyHumansApproveAndOnlyBotsPropose(t *testing.T) {
 func TestRejectAndSupersede(t *testing.T) {
 	svc, seed, bot := withBot(t)
 	tk := mustCreate(t, svc, seed.Alice, question("x"))
-	first, _ := svc.ProposeDraft(ctx, bot, tk.Number, "First try")
-	second, _ := svc.ProposeDraft(ctx, bot, tk.Number, "Second try")
+	first, _ := svc.ProposeDraft(ctx, bot, tk.Ref, "First try")
+	second, _ := svc.ProposeDraft(ctx, bot, tk.Ref, "Second try")
 
 	var inv *service.InvalidError
 	if err := svc.RejectDraft(ctx, seed.Sam, second.ID, " "); !errors.As(err, &inv) {
@@ -88,7 +88,7 @@ func TestRejectAndSupersede(t *testing.T) {
 	if err := svc.RejectDraft(ctx, seed.Sam, second.ID, "Ask for the logs first."); err != nil {
 		t.Fatal(err)
 	}
-	drafts, _ := svc.TicketDrafts(ctx, bot, tk.Number)
+	drafts, _ := svc.TicketDrafts(ctx, bot, tk.Ref)
 	if drafts[0].ID != first.ID || drafts[0].Status != "superseded" || drafts[1].Reason != "Ask for the logs first." {
 		t.Errorf("drafts = %+v", drafts)
 	}
@@ -110,7 +110,7 @@ func TestTriageApplyAndDismiss(t *testing.T) {
 	svc, seed, bot := withBot(t)
 	tk := mustCreate(t, svc, seed.Alice, question("Site is down"))
 
-	tr, err := svc.SuggestTriage(ctx, bot, tk.Number, service.TriageInput{Priority: "p1", Type: "Incident", Summary: "Outage."})
+	tr, err := svc.SuggestTriage(ctx, bot, tk.Ref, service.TriageInput{Priority: "p1", Type: "Incident", Summary: "Outage."})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,19 +120,19 @@ func TestTriageApplyAndDismiss(t *testing.T) {
 	if _, err := svc.ApplyTriage(ctx, seed.Sam, tr.ID); err != nil {
 		t.Fatal(err)
 	}
-	v, _ := svc.GetTicket(ctx, seed.Sam, tk.Number)
+	v, _ := svc.GetTicket(ctx, seed.Sam, tk.Ref)
 	if v.Ticket.Priority != "P1" || v.Ticket.Type != "incident" {
 		t.Errorf("ticket after apply = %s %s", v.Ticket.Priority, v.Ticket.Type)
 	}
 
-	tr2, _ := svc.SuggestTriage(ctx, bot, tk.Number, service.TriageInput{Priority: "P4"})
+	tr2, _ := svc.SuggestTriage(ctx, bot, tk.Ref, service.TriageInput{Priority: "P4"})
 	if _, err := svc.DismissTriage(ctx, seed.Sam, tr2.ID); err != nil {
 		t.Fatal(err)
 	}
-	if v, _ := svc.GetTicket(ctx, seed.Sam, tk.Number); v.Ticket.Priority != "P1" {
+	if v, _ := svc.GetTicket(ctx, seed.Sam, tk.Ref); v.Ticket.Priority != "P1" {
 		t.Error("dismissed suggestion was applied")
 	}
-	if pending, _ := svc.PendingTriage(ctx, seed.Sam, tk.Number); len(pending) != 0 {
+	if pending, _ := svc.PendingTriage(ctx, seed.Sam, tk.Ref); len(pending) != 0 {
 		t.Errorf("%d suggestions still pending", len(pending))
 	}
 }

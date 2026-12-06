@@ -74,7 +74,7 @@ func TestKnowledgeSources(t *testing.T) {
 func resolved(t *testing.T, svc *service.Service, p store.Principal, agent store.Principal, title string) store.Ticket {
 	t.Helper()
 	tk := mustCreate(t, svc, p, question(title))
-	if err := svc.UpdateTicket(ctx, agent, tk.Number, service.TicketUpdate{Status: "resolved"}); err != nil {
+	if err := svc.UpdateTicket(ctx, agent, tk.Ref, service.TicketUpdate{Status: "resolved"}); err != nil {
 		t.Fatal(err)
 	}
 	return tk
@@ -83,12 +83,12 @@ func resolved(t *testing.T, svc *service.Service, p store.Principal, agent store
 func TestSolutionsLibrary(t *testing.T) {
 	svc, seed, bot := withBot(t)
 	open := mustCreate(t, svc, seed.Alice, question("Still broken"))
-	if _, err := svc.ProposeSolution(ctx, bot, open.Number, "p", "s"); err == nil {
+	if _, err := svc.ProposeSolution(ctx, bot, open.Ref, "p", "s"); err == nil {
 		t.Error("an open ticket fed the library")
 	}
 
 	tk := resolved(t, svc, seed.Alice, seed.Sam, "Webhook signature fails")
-	id, err := svc.ProposeSolution(ctx, bot, tk.Number,
+	id, err := svc.ProposeSolution(ctx, bot, tk.Ref,
 		"Alice at Acme Test saw signature errors from 10.1.2.3.",
 		"Use the raw body. Mail alice@example.com if it persists.")
 	if err != nil {
@@ -127,11 +127,11 @@ func TestSolutionsLibrary(t *testing.T) {
 	if err != nil || len(k.Solutions) != 1 {
 		t.Fatalf("globex search = %+v, %v", k, err)
 	}
-	if k.Solutions[0].SourceTicketNumber != nil {
+	if k.Solutions[0].SourceTicket != "" {
 		t.Error("an AI agent sees the source ticket of a library entry")
 	}
 	k, _ = svc.SearchKnowledge(ctx, seed.Sam, "signature")
-	if n := k.Solutions[0].SourceTicketNumber; n == nil || *n != tk.Number {
+	if k.Solutions[0].SourceTicket != tk.Ref {
 		t.Error("a human agent should see the source ticket")
 	}
 

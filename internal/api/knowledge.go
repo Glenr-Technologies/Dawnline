@@ -26,17 +26,14 @@ type Solution struct {
 }
 
 // KnowledgeView is how search_knowledge results look to API and MCP callers.
-func KnowledgeView(svc *service.Service, k service.KnowledgeResult) map[string]any {
+func KnowledgeView(k service.KnowledgeResult) map[string]any {
 	docs := make([]KnowledgeDoc, len(k.Documents))
 	for i, d := range k.Documents {
 		docs[i] = KnowledgeDoc{URL: d.URL, Title: d.Title, Snippet: d.Snippet}
 	}
 	sols := make([]Solution, len(k.Solutions))
 	for i, s := range k.Solutions {
-		sols[i] = Solution{ID: s.ID, Problem: s.Problem, Solution: s.Solution}
-		if s.SourceTicketNumber != nil {
-			sols[i].SourceTicket = svc.Ref(*s.SourceTicketNumber)
-		}
+		sols[i] = Solution{ID: s.ID, Problem: s.Problem, Solution: s.Solution, SourceTicket: s.SourceTicket}
 	}
 	return map[string]any{"documents": docs, "solutions": sols}
 }
@@ -47,7 +44,7 @@ func (a *API) searchKnowledge(w http.ResponseWriter, r *http.Request, p store.Pr
 		a.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, KnowledgeView(a.svc, k))
+	writeJSON(w, http.StatusOK, KnowledgeView(k))
 }
 
 func (a *API) proposeSolution(w http.ResponseWriter, r *http.Request, p store.Principal) {
@@ -55,13 +52,11 @@ func (a *API) proposeSolution(w http.ResponseWriter, r *http.Request, p store.Pr
 		Problem  string `json:"problem"`
 		Solution string `json:"solution"`
 	}
-	n, err := a.svc.ParseRef(r.PathValue("ref"))
-	if err == nil {
-		err = decode(w, r, &in)
-	}
+	ref := r.PathValue("ref")
+	err := decode(w, r, &in)
 	var id int64
 	if err == nil {
-		id, err = a.svc.ProposeSolution(r.Context(), p, n, in.Problem, in.Solution)
+		id, err = a.svc.ProposeSolution(r.Context(), p, ref, in.Problem, in.Solution)
 	}
 	if err != nil {
 		a.fail(w, r, err)

@@ -152,15 +152,12 @@ type Comment struct {
 }
 
 // TicketView is how a ticket looks to API and MCP callers.
-func TicketView(svc *service.Service, t store.Ticket) Ticket {
+func TicketView(t store.Ticket) Ticket {
 	j := Ticket{
-		Ref: svc.Ref(t.Number), Org: Org{t.OrgID, t.OrgName}, Title: t.Title,
+		Ref: t.Ref, Org: Org{t.OrgID, t.OrgName}, Title: t.Title,
 		Description: t.Description, Type: t.Type, Priority: t.Priority, Status: t.Status,
-		Source: t.Source, Requester: t.RequesterName, Assignee: t.AssigneeName,
+		Source: t.Source, Requester: t.RequesterName, Assignee: t.AssigneeName, FollowUpOf: t.FollowUpOf,
 		CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, ResolvedAt: t.ResolvedAt, ClosedAt: t.ClosedAt,
-	}
-	if t.FollowUpOf != nil {
-		j.FollowUpOf = svc.Ref(*t.FollowUpOf)
 	}
 	return j
 }
@@ -205,7 +202,7 @@ func (a *API) listTickets(w http.ResponseWriter, r *http.Request, p store.Princi
 	}
 	out := make([]Ticket, len(tickets))
 	for i, t := range tickets {
-		out[i] = TicketView(a.svc, t)
+		out[i] = TicketView(t)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"tickets": out})
 }
@@ -226,35 +223,22 @@ func (a *API) createTicket(w http.ResponseWriter, r *http.Request, p store.Princ
 		return
 	}
 	ti := service.TicketInput{OrgID: in.Org, Title: in.Title, Description: in.Description,
-		Type: in.Type, Priority: in.Priority, Source: "api"}
-	if in.FollowUpOf != "" {
-		n, err := a.svc.ParseRef(in.FollowUpOf)
-		if err != nil {
-			a.fail(w, r, err)
-			return
-		}
-		ti.FollowUpOf = n
-	}
+		Type: in.Type, Priority: in.Priority, Source: "api", FollowUpOf: in.FollowUpOf}
 	t, err := a.svc.CreateTicket(r.Context(), p, ti)
 	if err != nil {
 		a.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, TicketView(a.svc, t))
+	writeJSON(w, http.StatusCreated, TicketView(t))
 }
 
 func (a *API) getTicket(w http.ResponseWriter, r *http.Request, p store.Principal) {
-	n, err := a.svc.ParseRef(r.PathValue("ref"))
+	v, err := a.svc.GetTicket(r.Context(), p, r.PathValue("ref"))
 	if err != nil {
 		a.fail(w, r, err)
 		return
 	}
-	v, err := a.svc.GetTicket(r.Context(), p, n)
-	if err != nil {
-		a.fail(w, r, err)
-		return
-	}
-	j := TicketView(a.svc, v.Ticket)
+	j := TicketView(v.Ticket)
 	j.Comments = make([]Comment, len(v.Comments))
 	for i, c := range v.Comments {
 		j.Comments[i] = CommentView(c)
@@ -266,13 +250,11 @@ func (a *API) reply(w http.ResponseWriter, r *http.Request, p store.Principal) {
 	var in struct {
 		Body string `json:"body"`
 	}
-	n, err := a.svc.ParseRef(r.PathValue("ref"))
-	if err == nil {
-		err = decode(w, r, &in)
-	}
+	ref := r.PathValue("ref")
+	err := decode(w, r, &in)
 	var c store.Comment
 	if err == nil {
-		c, err = a.svc.Reply(r.Context(), p, n, in.Body)
+		c, err = a.svc.Reply(r.Context(), p, ref, in.Body)
 	}
 	if err != nil {
 		a.fail(w, r, err)
@@ -282,10 +264,7 @@ func (a *API) reply(w http.ResponseWriter, r *http.Request, p store.Principal) {
 }
 
 func (a *API) reopen(w http.ResponseWriter, r *http.Request, p store.Principal) {
-	n, err := a.svc.ParseRef(r.PathValue("ref"))
-	if err == nil {
-		err = a.svc.Reopen(r.Context(), p, n)
-	}
+	err := a.svc.Reopen(r.Context(), p, r.PathValue("ref"))
 	if err != nil {
 		a.fail(w, r, err)
 		return

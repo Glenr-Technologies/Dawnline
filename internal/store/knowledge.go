@@ -115,28 +115,29 @@ func (t *Tx) SearchKnowledge(ctx context.Context, q string, limit int) ([]Knowle
 
 // Solution is a solutions library entry.
 type Solution struct {
-	ID                 int64
-	Problem            string
-	Solution           string
-	Status             string
-	SourceTicketNumber *int64 // shown to human agents only
-	AgentName          string
-	DecidedByName      string
-	CreatedAt          time.Time
+	ID            int64
+	Problem       string
+	Solution      string
+	Status        string
+	SourceTicket  string // ref, shown to human agents only
+	AgentName     string
+	DecidedByName string
+	CreatedAt     time.Time
 }
 
 const solutionSelect = `
-	SELECT s.id, s.problem, s.solution, s.status, t.number, coalesce(sa.name, ''),
+	SELECT s.id, s.problem, s.solution, s.status, coalesce(o.ticket_prefix || '-' || t.number, ''), coalesce(sa.name, ''),
 		coalesce(nullif(u.name, ''), u.email, ''), s.created_at
 	FROM solutions s
 	LEFT JOIN tickets t ON t.id = s.source_ticket_id
+	LEFT JOIN orgs o ON o.id = t.org_id
 	LEFT JOIN service_accounts sa ON sa.id = s.proposed_by
 	LEFT JOIN users u ON u.id = s.decided_by`
 
 func scanSolutions(rows pgx.Rows) ([]Solution, error) {
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Solution, error) {
 		var s Solution
-		err := r.Scan(&s.ID, &s.Problem, &s.Solution, &s.Status, &s.SourceTicketNumber, &s.AgentName,
+		err := r.Scan(&s.ID, &s.Problem, &s.Solution, &s.Status, &s.SourceTicket, &s.AgentName,
 			&s.DecidedByName, &s.CreatedAt)
 		return s, err
 	})

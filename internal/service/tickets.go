@@ -7,7 +7,6 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -29,21 +28,6 @@ var StatusGroups = map[string][]string{
 	"all":      nil,
 }
 
-// Ref formats a ticket number as shown to people, such as SUP-42.
-func (s *Service) Ref(number int64) string {
-	return s.ticketPrefix + "-" + strconv.FormatInt(number, 10)
-}
-
-// ParseRef reads "SUP-42" or "42" and returns 42.
-func (s *Service) ParseRef(ref string) (int64, error) {
-	ref = strings.TrimPrefix(strings.ToUpper(strings.TrimSpace(ref)), strings.ToUpper(s.ticketPrefix)+"-")
-	n, err := strconv.ParseInt(ref, 10, 64)
-	if err != nil || n <= 0 {
-		return 0, ErrNotFound
-	}
-	return n, nil
-}
-
 // TicketInput is a new ticket as a caller submits it.
 type TicketInput struct {
 	OrgID       int64 // may be 0 for a caller with exactly one org
@@ -52,7 +36,7 @@ type TicketInput struct {
 	Type        string
 	Priority    string
 	Source      string // ui, api or mcp
-	FollowUpOf  int64  // number of a closed ticket, or 0
+	FollowUpOf  string // ref of a closed ticket, or ""
 }
 
 // CreateTicket opens a ticket. Customers and human agents may create
@@ -96,8 +80,8 @@ func (s *Service) CreateTicket(ctx context.Context, p store.Principal, in Ticket
 			OrgID: in.OrgID, Title: in.Title, Description: in.Description, Type: in.Type,
 			Priority: in.Priority, RequesterID: p.UserID, Source: in.Source,
 		}
-		if in.FollowUpOf != 0 {
-			prev, err := tx.GetTicketByNumber(ctx, in.FollowUpOf)
+		if in.FollowUpOf != "" {
+			prev, err := tx.GetTicketByRef(ctx, in.FollowUpOf)
 			if err != nil {
 				return err
 			}
@@ -110,7 +94,7 @@ func (s *Service) CreateTicket(ctx context.Context, p store.Principal, in Ticket
 		if t, err = tx.CreateTicket(ctx, n); err != nil {
 			return err
 		}
-		if err := tx.Audit(ctx, "ticket.created", &t.OrgID, &t.ID, map[string]any{"number": t.Number}); err != nil {
+		if err := tx.Audit(ctx, "ticket.created", &t.OrgID, &t.ID, map[string]any{"ref": t.Ref}); err != nil {
 			return err
 		}
 		return s.emit(ctx, tx, "ticket.created", t, nil)
@@ -135,12 +119,12 @@ type TicketView struct {
 	Comments []store.Comment
 }
 
-// GetTicket returns a ticket by number with its comments.
-func (s *Service) GetTicket(ctx context.Context, p store.Principal, number int64) (TicketView, error) {
+// GetTicket returns a ticket by ref with its comments.
+func (s *Service) GetTicket(ctx context.Context, p store.Principal, ref string) (TicketView, error) {
 	var v TicketView
 	err := s.store.Tx(ctx, p, func(tx *store.Tx) error {
 		var err error
-		if v.Ticket, err = tx.GetTicketByNumber(ctx, number); err != nil {
+		if v.Ticket, err = tx.GetTicketByRef(ctx, ref); err != nil {
 			return err
 		}
 		v.Comments, err = tx.ListComments(ctx, v.Ticket.ID)
@@ -154,7 +138,7 @@ func (s *Service) GetTicket(ctx context.Context, p store.Principal, number int64
 //
 // A customer reply moves a waiting ticket back to open and reopens a
 // resolved one. Closed tickets take no replies: open a follow-up instead.
-func (s *Service) Reply(ctx context.Context, p store.Principal, number int64, body string) (store.Comment, error) {
+func (s *Service) Reply(ctx context.Context, p store.Principal, ref string, body string) (store.Comment, error) {
 	// A staff reply reaches the customer, so a person writes it in the web
 	// UI. A script or AI client holding their token proposes nothing here.
 	if p.UserID == 0 || p.IsStaffToken() {
@@ -166,7 +150,7 @@ func (s *Service) Reply(ctx context.Context, p store.Principal, number int64, bo
 	}
 	var c store.Comment
 	err = s.store.Tx(ctx, p, func(tx *store.Tx) error {
-		t, err := tx.GetTicketByNumber(ctx, number)
+		t, err := tx.GetTicketByRef(ctx, ref)
 		if err != nil {
 			return err
 		}
@@ -201,12 +185,12 @@ func nextStatusAfterReply(status string, fromCustomer bool) string {
 }
 
 // Reopen moves a resolved ticket back to open.
-func (s *Service) Reopen(ctx context.Context, p store.Principal, number int64) error {
+func (s *Service) Reopen(ctx context.Context, p store.Principal, ref string) error {
 	if p.UserID == 0 {
 		return ErrForbidden
 	}
 	return s.store.Tx(ctx, p, func(tx *store.Tx) error {
-		t, err := tx.GetTicketByNumber(ctx, number)
+		t, err := tx.GetTicketByRef(ctx, ref)
 		if err != nil {
 			return err
 		}
@@ -275,7 +259,7 @@ type TicketUpdate struct {
 
 // UpdateTicket lets a human agent change status, priority, type and
 // assignee. Closed tickets are final.
-func (s *Service) UpdateTicket(ctx context.Context, p store.Principal, number int64, u TicketUpdate) error {
+func (s *Service) UpdateTicket(ctx context.Context, p store.Principal, ref string, u TicketUpdate) error {
 	if !p.IsHumanAgent() {
 		return ErrForbidden
 	}
@@ -289,13 +273,13 @@ func (s *Service) UpdateTicket(ctx context.Context, p store.Principal, number in
 		return invalid("Type must be question, incident or request.")
 	}
 	return s.store.Tx(ctx, p, func(tx *store.Tx) error {
-		return s.updateTicket(ctx, tx, number, u)
+		return s.updateTicket(ctx, tx, ref, u)
 	})
 }
 
 // updateTicket applies u inside an existing transaction.
-func (s *Service) updateTicket(ctx context.Context, tx *store.Tx, number int64, u TicketUpdate) error {
-	t, err := tx.GetTicketByNumber(ctx, number)
+func (s *Service) updateTicket(ctx context.Context, tx *store.Tx, ref string, u TicketUpdate) error {
+	t, err := tx.GetTicketByRef(ctx, ref)
 	if err != nil {
 		return err
 	}
@@ -342,7 +326,7 @@ func (s *Service) updateTicket(ctx context.Context, tx *store.Tx, number int64, 
 
 // AddNote adds an internal note. Only staff may: human agents and AI agents.
 // Customers never see notes.
-func (s *Service) AddNote(ctx context.Context, p store.Principal, number int64, body string) (store.Comment, error) {
+func (s *Service) AddNote(ctx context.Context, p store.Principal, ref string, body string) (store.Comment, error) {
 	if !p.IsHumanAgent() && !p.IsAIAgent() {
 		return store.Comment{}, ErrForbidden
 	}
@@ -352,7 +336,7 @@ func (s *Service) AddNote(ctx context.Context, p store.Principal, number int64, 
 	}
 	var c store.Comment
 	err = s.store.Tx(ctx, p, func(tx *store.Tx) error {
-		t, err := tx.GetTicketByNumber(ctx, number)
+		t, err := tx.GetTicketByRef(ctx, ref)
 		if err != nil {
 			return err
 		}

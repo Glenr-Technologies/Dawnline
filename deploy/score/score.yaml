@@ -16,7 +16,6 @@ containers:
       PORT: "8080"
       BASE_URL: https://${resources.dns.host}
       DATABASE_URL: postgres://${resources.db.username}:${resources.db.password}@${resources.db.host}:${resources.db.port}/${resources.db.name}?sslmode=require
-      TICKET_PREFIX: SUP
       BRAND_NAME: Support
       OIDC_ISSUER: https://id.example.com/realms/example
       OIDC_CLIENT_ID: dawnline

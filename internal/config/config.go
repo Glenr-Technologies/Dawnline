@@ -25,7 +25,6 @@ type Config struct {
 	DatabaseURL    string
 	TrustedProxies []netip.Prefix
 
-	TicketPrefix  string
 	AutoCloseDays int
 	SessionMaxAge time.Duration
 
@@ -93,7 +92,6 @@ func Load(getenv func(string) string) (*Config, error) {
 		DevMode:       r.bool("DEV_MODE"),
 		Port:          r.str("PORT", "8080"),
 		DatabaseURL:   r.expand(r.required("DATABASE_URL")),
-		TicketPrefix:  r.str("TICKET_PREFIX", "SUP"),
 		AutoCloseDays: r.int("AUTO_CLOSE_DAYS", 7),
 		SessionMaxAge: r.duration("SESSION_MAX_AGE", 8*time.Hour),
 		Brand: Brand{

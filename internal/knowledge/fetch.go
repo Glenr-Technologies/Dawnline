@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	neturl "net/url"
 	"path"
 	"strings"
 
@@ -58,7 +59,9 @@ func (f *Fetcher) get(ctx context.Context, url string, limit int64) ([]byte, err
 		return nil, err
 	}
 	req.Header.Set("User-Agent", "dawnline-knowledge")
-	resp, err := f.Client.Do(req)
+	client := *f.Client
+	client.CheckRedirect = sameHostRedirect
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -87,9 +90,12 @@ func (f *Fetcher) sitemap(ctx context.Context, url string, depth int) ([]string,
 	if err := xml.Unmarshal(body, &doc); err != nil {
 		return nil, fmt.Errorf("sitemap %s: %w", url, err)
 	}
-	urls := doc.Locs
+	// Like the sitemap protocol, only follow links on the sitemap's own
+	// host. Otherwise whoever edits the sitemap could point the portal at
+	// internal addresses and read the answers back through search.
+	urls := sameHost(url, doc.Locs)
 	if depth == 0 {
-		for _, m := range doc.Maps {
+		for _, m := range sameHost(url, doc.Maps) {
 			more, err := f.sitemap(ctx, strings.TrimSpace(m), 1)
 			if err != nil {
 				return nil, err
@@ -98,6 +104,34 @@ func (f *Fetcher) sitemap(ctx context.Context, url string, depth int) ([]string,
 		}
 	}
 	return urls, nil
+}
+
+// sameHost returns the links that are on base's host.
+func sameHost(base string, links []string) []string {
+	b, err := neturl.Parse(base)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, l := range links {
+		l = strings.TrimSpace(l)
+		if u, err := neturl.Parse(l); err == nil && u.Scheme == b.Scheme && u.Host == b.Host {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// sameHostRedirect stops a source from redirecting the portal to
+// another host, such as a cloud metadata address.
+func sameHostRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= 5 {
+		return errors.New("too many redirects")
+	}
+	if req.URL.Host != via[0].URL.Host {
+		return fmt.Errorf("redirect to another host: %s", req.URL.Host)
+	}
+	return nil
 }
 
 // pages fetches HTML pages. A page that fails is skipped; the source

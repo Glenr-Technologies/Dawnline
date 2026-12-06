@@ -83,3 +83,38 @@ func TestFetchArchive(t *testing.T) {
 		t.Errorf("url = %q", docs[0].URL)
 	}
 }
+
+func TestFetchStaysOnTheSourceHost(t *testing.T) {
+	// The internal server stands in for a cloud metadata or admin address.
+	internal := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`<title>Secret</title><p>internal credentials</p>`))
+	}))
+	defer internal.Close()
+
+	mux := http.NewServeMux()
+	docs := httptest.NewServer(mux)
+	defer docs.Close()
+	mux.HandleFunc("/sitemap.xml", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`<urlset><url><loc>` + docs.URL + `/a</loc></url>` +
+			`<url><loc>` + internal.URL + `/latest/meta-data</loc></url></urlset>`))
+	})
+	mux.HandleFunc("/a", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`<title>Page A</title><p>Rotate the key.</p>`))
+	})
+	mux.HandleFunc("/moved", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, internal.URL+"/latest/meta-data", http.StatusFound)
+	})
+	f := &Fetcher{Client: &http.Client{}}
+
+	got, err := f.Fetch(context.Background(), "sitemap", docs.URL+"/sitemap.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Title != "Page A" {
+		t.Errorf("sitemap docs = %+v, want only Page A", got)
+	}
+
+	if got, err := f.Fetch(context.Background(), "urls", docs.URL+"/moved"); err == nil {
+		t.Errorf("a redirect to another host was followed: %+v", got)
+	}
+}

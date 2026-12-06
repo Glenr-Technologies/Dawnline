@@ -139,7 +139,7 @@ It does four things:
   - `solution.proposed`, `solution.approved`
 
 ## 9. Knowledge for AI answers
-1. **Knowledge sources** are set per installation: a sitemap, a list of URLs, or a `.tar.gz` archive of markdown (such as a Git host's tarball of a docs repo, so the image needs no `git`). They're fetched on a schedule and indexed with Postgres full-text search. Glenr's installation indexes Glenr documentation.
+1. **Knowledge sources** are set per installation: a sitemap, a list of URLs, or a `.tar.gz` archive of markdown (such as a Git host's tarball of a docs repo, so the image needs no `git`). They're fetched on a schedule and indexed with Postgres full-text search. The fetcher stays on each source's host: it skips sitemap links to other hosts and refuses redirects to them. Glenr's installation indexes Glenr documentation.
 2. **Same-org history:** the raw past tickets of the org asking. Never another org's.
 3. **Solutions library:** the only knowledge that crosses orgs.
    - An entry is drafted from a resolved ticket as a generic problem and solution, with no names, org names, emails, hostnames, IPs, IDs or secrets.

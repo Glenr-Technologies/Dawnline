@@ -207,3 +207,21 @@ func TestRetriesThenGivesUp(t *testing.T) {
 		t.Error("a dropped message was sent later")
 	}
 }
+
+func TestFooterCarriesBrandAndSupportEmail(t *testing.T) {
+	svc, seed, n, box := setup(t)
+	n.Brand = "Acme Help"
+	n.SupportEmail = "help@example.com"
+	tk := ticket(t, svc, seed.Alice)
+	if _, err := svc.Reply(ctx, seed.Sam, tk.Ref, "We are on it."); err != nil {
+		t.Fatal(err)
+	}
+	run(t, n)
+	if len(box.sent) != 1 {
+		t.Fatalf("sent %+v", box.sent)
+	}
+	body := box.sent[0].Body
+	if !strings.Contains(body, "\n--\nAcme Help\n") || !strings.Contains(body, "Need help? Email help@example.com.") {
+		t.Errorf("footer missing brand or support email:\n%s", body)
+	}
+}

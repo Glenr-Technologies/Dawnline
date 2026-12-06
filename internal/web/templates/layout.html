@@ -1,10 +1,11 @@
 {{/* Copyright 2026 The Dawnline Authors. SPDX-License-Identifier: Apache-2.0 */}}
 {{define "layout"}}<!doctype html>
-<html lang="en">
+<html lang="en"{{if ne .Brand.Theme "auto"}} data-theme="{{.Brand.Theme}}"{{end}}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light dark">
+<meta name="color-scheme" content="{{if eq .Brand.Theme "auto"}}light dark{{else}}{{.Brand.Theme}}{{end}}">
+<link rel="icon" href="{{.Brand.FaviconURL}}">
 <meta name="htmx-config" content='{"includeIndicatorStyles": false}'>
 <title>{{.Title}} · {{.Brand.Name}}</title>
 <link rel="stylesheet" href="/static/brand.css">

@@ -4,7 +4,7 @@
   <section class="hero">
     <span class="brand">{{if .Brand.LogoURL}}<img src="{{.Brand.LogoURL}}" alt="">{{else}}{{template "mark"}}{{end}}<span>{{.Brand.Name}}</span></span>
     <h1>Help is on its way.</h1>
-    <p>Raise a ticket, follow every reply and see service news in one place.</p>
+    <p>{{.Brand.Tagline}}</p>
   </section>
   <section class="form-side">
     <div>
@@ -34,6 +34,7 @@
         <button>Sign in</button>
       </form>
       {{end}}
+      {{with .Brand.SupportEmail}}<p class="muted">Can't sign in? Email <a href="mailto:{{.}}">{{.}}</a>.</p>{{end}}
     </div>
   </section>
 </div>

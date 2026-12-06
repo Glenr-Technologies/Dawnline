@@ -83,3 +83,33 @@ func TestOpenAPISpecIsServed(t *testing.T) {
 		t.Fatalf("got %d", code)
 	}
 }
+
+func TestAgentWorkspace(t *testing.T) {
+	f := newFixture(t)
+	ref := f.alice.createTicket("Queue me")
+
+	_, body := f.sam.get("/tickets")
+	if !strings.Contains(body, "Queue") || !strings.Contains(body, "Queue me") {
+		t.Fatal("agent queue does not list the ticket")
+	}
+	res := f.sam.post("/tickets/"+ref+"/update", url.Values{
+		"status": {"waiting"}, "priority": {"P1"}, "type": {"incident"}, "assignee": {itoa(f.sam.user.ID)},
+	})
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("update = %d", res.StatusCode)
+	}
+	_, body = f.sam.get("/tickets?assignee=me")
+	if !strings.Contains(body, "Queue me") {
+		t.Error("assigned ticket missing from my queue")
+	}
+	if res := f.alice.post("/tickets/"+ref+"/update", url.Values{"status": {"closed"}}); res.StatusCode != http.StatusForbidden {
+		t.Errorf("customer update = %d, want 403", res.StatusCode)
+	}
+
+	if code, body := f.ada.get("/admin/audit"); code != http.StatusOK || !strings.Contains(body, "ticket.updated") {
+		t.Errorf("audit page %d", code)
+	}
+	if code, _ := f.sam.get("/admin/audit"); code != http.StatusForbidden {
+		t.Errorf("agent audit page = %d, want 403", code)
+	}
+}

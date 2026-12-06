@@ -66,3 +66,10 @@ form.inline { display: inline; }
 .comment.internal { background: #fff8c5; border-color: #f2e08f; }
 .comment.internal > header { background: #fff1a8; }
 .body pre { background: var(--bg); padding: .5rem; overflow-x: auto; }
+
+@media (min-width: 60rem) {
+  .layout:has(.sidebar) { grid-template-columns: 1fr 18rem; }
+}
+.sidebar .card { margin-top: 0; }
+.sidebar h2 { margin-top: 0; }
+.note-form textarea { min-height: 5rem; }

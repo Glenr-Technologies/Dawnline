@@ -1,7 +1,7 @@
 {{/* Copyright 2026 The Dawnline Authors. SPDX-License-Identifier: Apache-2.0 */}}
 {{define "content"}}
 <div class="row spread">
-  <h1>Tickets</h1>
+  <h1>{{if .P.IsHumanAgent}}Queue{{else}}Tickets{{end}}</h1>
   <a class="button" href="/tickets/new">New ticket</a>
 </div>
 {{$f := .Data.Form}}
@@ -22,6 +22,15 @@
     <select name="org">
       <option value="">All orgs</option>
       {{range .Data.Orgs}}<option value="{{.ID}}" {{if eq $f.org (printf "%d" .ID)}}selected{{end}}>{{.Name}}</option>{{end}}
+    </select>
+  </label>
+  {{end}}
+  {{if .P.IsHumanAgent}}
+  <label>Assignee
+    <select name="assignee">
+      <option value="">Anyone</option>
+      <option value="me" {{if eq $f.assignee "me"}}selected{{end}}>Me</option>
+      <option value="unassigned" {{if eq $f.assignee "unassigned"}}selected{{end}}>Unassigned</option>
     </select>
   </label>
   {{end}}

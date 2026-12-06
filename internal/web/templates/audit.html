@@ -1,0 +1,19 @@
+{{/* Copyright 2026 The Dawnline Authors. SPDX-License-Identifier: Apache-2.0 */}}
+{{define "content"}}
+<h1>Audit log</h1>
+<table>
+  <thead><tr><th>When</th><th>Who</th><th>Action</th><th>Org</th><th>Ticket</th><th>Detail</th></tr></thead>
+  <tbody>
+  {{range .Data.Entries}}
+    <tr>
+      <td>{{date .CreatedAt}}</td><td>{{.Actor}}</td><td><code>{{.Action}}</code></td>
+      <td>{{with .OrgID}}{{.}}{{end}}</td><td>{{with .TicketID}}{{.}}{{end}}</td>
+      <td class="muted">{{range $k, $v := .Detail}}{{$k}}={{$v}} {{end}}</td>
+    </tr>
+  {{else}}
+    <tr><td colspan="6">Nothing recorded yet.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+{{with .Data.Next}}<p><a href="/admin/audit?before={{.}}">Older entries →</a></p>{{end}}
+{{end}}

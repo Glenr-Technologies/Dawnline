@@ -18,7 +18,7 @@ var statusLabels = map[string]string{
 func statusLabel(s string) string { return statusLabels[s] }
 
 // listFilter reads the ticket list filters from the query string.
-func listFilter(r *http.Request) (store.TicketFilter, map[string]string) {
+func listFilter(r *http.Request, p store.Principal) (store.TicketFilter, map[string]string) {
 	q := r.URL.Query()
 	form := map[string]string{
 		"status": q.Get("status"), "q": q.Get("q"), "org": q.Get("org"),
@@ -34,11 +34,21 @@ func listFilter(r *http.Request) (store.TicketFilter, map[string]string) {
 		Priority: form["priority"],
 	}
 	f.OrgID, _ = strconv.ParseInt(form["org"], 10, 64)
+	// Agents get the queue: unassigned first, then priority, then age.
+	if p.IsHumanAgent() {
+		f.Queue = true
+		switch form["assignee"] {
+		case "me":
+			f.AssigneeID = p.UserID
+		case "unassigned":
+			f.Unassigned = true
+		}
+	}
 	return f, form
 }
 
 func (s *Server) ticketsPage(w http.ResponseWriter, r *http.Request, p store.Principal) {
-	f, form := listFilter(r)
+	f, form := listFilter(r, p)
 	tickets, err := s.svc.ListTickets(r.Context(), p, f)
 	if err != nil {
 		s.fail(w, r, err)
@@ -105,7 +115,61 @@ func (s *Server) ticketPage(w http.ResponseWriter, r *http.Request, p store.Prin
 		s.fail(w, r, err)
 		return
 	}
-	s.render(w, r, http.StatusOK, "ticket", s.svc.Ref(v.Ticket.Number)+" "+v.Ticket.Title, v)
+	data := map[string]any{"Ticket": v.Ticket, "Comments": v.Comments}
+	if p.IsHumanAgent() {
+		if data["Agents"], err = s.svc.ListAgents(r.Context(), p); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		data["Statuses"], data["Types"], data["Priorities"] = store.Statuses, store.TicketTypes, store.Priorities
+	}
+	s.render(w, r, http.StatusOK, "ticket", s.svc.Ref(v.Ticket.Number)+" "+v.Ticket.Title, data)
+}
+
+func (s *Server) updateTicket(w http.ResponseWriter, r *http.Request, p store.Principal) {
+	n, err := s.ticketNumber(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	u := service.TicketUpdate{
+		Status: r.FormValue("status"), Priority: r.FormValue("priority"), Type: r.FormValue("type"),
+	}
+	if v, ok := r.Form["assignee"]; ok {
+		id, _ := strconv.ParseInt(v[0], 10, 64)
+		u.AssigneeID = &id
+	}
+	if err := s.svc.UpdateTicket(r.Context(), p, n, u); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	back(w, r, s.ticketURL(n), "Ticket updated.")
+}
+
+func (s *Server) addNote(w http.ResponseWriter, r *http.Request, p store.Principal) {
+	n, err := s.ticketNumber(r)
+	if err == nil {
+		_, err = s.svc.AddNote(r.Context(), p, n, r.FormValue("body"))
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	back(w, r, s.ticketURL(n), "Note added.")
+}
+
+func (s *Server) auditPage(w http.ResponseWriter, r *http.Request, p store.Principal) {
+	before, _ := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
+	entries, err := s.svc.ListAudit(r.Context(), p, before)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var next int64
+	if len(entries) == 100 {
+		next = entries[len(entries)-1].ID
+	}
+	s.render(w, r, http.StatusOK, "audit", "Audit log", map[string]any{"Entries": entries, "Next": next})
 }
 
 func (s *Server) reply(w http.ResponseWriter, r *http.Request, p store.Principal) {

@@ -169,3 +169,8 @@ func (c *client) createTicket(title string) string {
 	}
 	return body["ref"].(string)
 }
+
+func fmtJSON(v any) string {
+	b, _ := json.Marshal(v)
+	return string(b)
+}

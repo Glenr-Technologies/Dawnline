@@ -69,26 +69,26 @@ func (t *Tx) RevokeAPIToken(ctx context.Context, id int64) error {
 	return err
 }
 
-// APITokenUser resolves a live personal token to its user and org, and
+// APITokenUser resolves a live personal token to its user, org and ID, and
 // records the use. The user must still belong to the org, unless they are
 // staff. Only the portal itself may call it.
-func (t *Tx) APITokenUser(ctx context.Context, hash []byte) (User, int64, error) {
+func (t *Tx) APITokenUser(ctx context.Context, hash []byte) (User, int64, int64, error) {
 	if !t.p.System {
-		return User{}, 0, ErrNotFound
+		return User{}, 0, 0, ErrNotFound
 	}
-	var userID, orgID int64
+	var userID, orgID, tokenID int64
 	err := t.tx.QueryRow(ctx, `
 		UPDATE api_tokens a SET last_used_at = now()
 		FROM users u
 		WHERE a.token_hash = $1 AND a.revoked_at IS NULL AND a.expires_at > now() AND u.id = a.user_id
 		  AND (u.role IN ('agent', 'admin')
 		       OR EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = a.user_id AND m.org_id = a.org_id))
-		RETURNING a.user_id, a.org_id`, hash).Scan(&userID, &orgID)
+		RETURNING a.user_id, a.org_id, a.id`, hash).Scan(&userID, &orgID, &tokenID)
 	if err != nil {
-		return User{}, 0, notFound(err)
+		return User{}, 0, 0, notFound(err)
 	}
 	u, err := t.GetUser(ctx, userID)
-	return u, orgID, err
+	return u, orgID, tokenID, err
 }
 
 // OAuthClient is a dynamically registered OAuth client.

@@ -189,6 +189,53 @@ func TestTokensCannotUseTheWebUI(t *testing.T) {
 	}
 }
 
+// An AI client holding a staff member's token can read and take notes,
+// but can't post replies customers see. Those go through a human in the
+// web UI. The audit log names the token whatever it does.
+func TestStaffTokensCannotReplyToCustomers(t *testing.T) {
+	f := newFixture(t)
+	ref := f.alice.createTicket("Printer on fire")
+
+	staff := f.withToken(f.newToken(f.sam, f.acme))
+	if names := staff.toolNames(); slices.Contains(names, "add_reply") {
+		t.Errorf("staff token MCP tools include add_reply: %v", names)
+	}
+	if code, _ := staff.api("POST", "/api/v1/tickets/"+ref+"/replies", map[string]any{"body": "AI reply"}); code != http.StatusForbidden {
+		t.Errorf("staff token reply over REST: %d, want 403", code)
+	}
+	if code, _ := staff.api("POST", "/api/v1/tickets/"+ref+"/notes", map[string]any{"body": "Looks like toner."}); code != http.StatusCreated {
+		t.Errorf("staff token internal note: %d, want 201", code)
+	}
+
+	// Customers still reply with their own tokens, and Sam still can in the UI.
+	customer := f.withToken(f.newToken(f.alice, f.acme))
+	if code, _ := customer.api("POST", "/api/v1/tickets/"+ref+"/replies", map[string]any{"body": "Still burning."}); code != http.StatusCreated {
+		t.Errorf("customer token reply: %d, want 201", code)
+	}
+	if res := f.sam.post("/tickets/"+ref+"/replies", url.Values{"body": {"On our way."}}); res.StatusCode != http.StatusSeeOther {
+		t.Errorf("staff reply in the UI: %d", res.StatusCode)
+	}
+
+	entries, err := f.app.Service().ListAudit(t0(), f.ada.p, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var viaToken, viaUI int
+	for _, e := range entries {
+		if e.Action != "comment.created" {
+			continue
+		}
+		if via, _ := e.Detail["via"].(string); strings.HasPrefix(via, "personal_token:") {
+			viaToken++
+		} else {
+			viaUI++
+		}
+	}
+	if viaToken != 2 || viaUI != 1 {
+		t.Errorf("audit: %d comments via a token, %d via the UI; want 2 and 1", viaToken, viaUI)
+	}
+}
+
 // newToken creates a personal token through the service and returns it.
 func (f *fixture) newToken(c *client, org int64) string {
 	f.t.Helper()

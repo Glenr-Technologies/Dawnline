@@ -155,7 +155,9 @@ func (s *Service) GetTicket(ctx context.Context, p store.Principal, number int64
 // A customer reply moves a waiting ticket back to open and reopens a
 // resolved one. Closed tickets take no replies: open a follow-up instead.
 func (s *Service) Reply(ctx context.Context, p store.Principal, number int64, body string) (store.Comment, error) {
-	if p.UserID == 0 {
+	// A staff reply reaches the customer, so a person writes it in the web
+	// UI. A script or AI client holding their token proposes nothing here.
+	if p.UserID == 0 || p.IsStaffToken() {
 		return store.Comment{}, ErrForbidden
 	}
 	body, err := checkBody(body)

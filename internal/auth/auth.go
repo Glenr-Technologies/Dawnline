@@ -7,6 +7,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -191,6 +192,7 @@ func bearerToken(r *http.Request) (string, bool) {
 func (a *Auth) tokenPrincipal(ctx context.Context, token string) (store.Principal, error) {
 	var p store.Principal
 	var user store.User // set for OAuth tokens, which act as the full user
+	var via string
 	err := a.store.Tx(ctx, store.System(), func(tx *store.Tx) error {
 		switch {
 		case strings.HasPrefix(token, service.AgentTokenPrefix):
@@ -199,22 +201,24 @@ func (a *Auth) tokenPrincipal(ctx context.Context, token string) (store.Principa
 			return err
 		case strings.HasPrefix(token, service.PersonalTokenPrefix):
 			// A personal token works in one org only, even for staff.
-			u, org, err := tx.APITokenUser(ctx, service.HashToken(token))
-			p = store.Principal{UserID: u.ID, Name: u.DisplayName(), Role: u.Role, OrgIDs: []int64{org}}
+			u, org, id, err := tx.APITokenUser(ctx, service.HashToken(token))
+			p = store.Principal{UserID: u.ID, Name: u.DisplayName(), Role: u.Role, OrgIDs: []int64{org},
+				Via: fmt.Sprintf("personal_token:%d", id)}
 			return err
 		case strings.HasPrefix(token, service.OAuthTokenPrefix):
-			u, _, err := tx.OAuthTokenUser(ctx, service.HashToken(token), "access")
+			u, client, err := tx.OAuthTokenUser(ctx, service.HashToken(token), "access")
 			if err != nil {
 				return err
 			}
-			user = u
+			user, via = u, "oauth:"+client
 			return nil
 		default:
 			return store.ErrNotFound
 		}
 	})
 	if err == nil && user.ID != 0 {
-		return a.PrincipalFor(ctx, user)
+		p, err = a.PrincipalFor(ctx, user)
+		p.Via = via
 	}
 	return p, err
 }

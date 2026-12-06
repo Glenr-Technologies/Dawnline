@@ -75,7 +75,7 @@ paths:
       - { $ref: "#/components/parameters/Ref" }
     post:
       summary: Reply on a ticket
-      description: A customer reply moves a waiting ticket to open and reopens a resolved one.
+      description: A customer reply moves a waiting ticket to open and reopens a resolved one. Staff calling with a personal or OAuth token get 403; staff reply in the web UI.
       requestBody:
         required: true
         content:

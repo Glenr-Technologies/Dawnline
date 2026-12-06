@@ -160,7 +160,7 @@ func (s *Server) tools() []Tool {
 			Name:        "add_reply",
 			Description: "Reply on a ticket. The reply is public to everyone in the ticket's org and to support staff.",
 			Schema:      Schema([]string{"ref", "body"}, map[string]any{"ref": refProp, "body": str("Markdown")}),
-			Allowed:     human,
+			Allowed:     func(p store.Principal) bool { return human(p) && !p.IsStaffToken() },
 			Call: func(ctx context.Context, p store.Principal, args json.RawMessage) (any, error) {
 				var in struct {
 					Body string `json:"body"`

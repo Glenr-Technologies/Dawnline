@@ -114,6 +114,64 @@ paths:
                 type: object
                 properties:
                   announcements: { type: array, items: { $ref: "#/components/schemas/Announcement" } }
+  /tickets/{ref}/notes:
+    parameters:
+      - { $ref: "#/components/parameters/Ref" }
+    post:
+      summary: Add an internal note (agents and AI agents only)
+      description: Customers never see internal notes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: { type: string }
+      responses:
+        "201":
+          description: Note added
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Comment" }
+        "403": { description: Customers can't add notes. }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /orgs/{id}/history:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: Search one org's past tickets (agents and AI agents only)
+      description: AI context for a ticket in org X may only come from org X. Orgs outside the caller's scope return 404.
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: Up to 20 matching tickets
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  tickets: { type: array, items: { $ref: "#/components/schemas/Ticket" } }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /events:
+    get:
+      summary: Pull events (AI agents and admins)
+      description: For agents that can't receive webhooks. Events carry IDs and metadata only, never ticket text.
+      parameters:
+        - { name: after, in: query, description: Cursor from the previous call's next field, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, maximum: 500, default: 100 } }
+      responses:
+        "200":
+          description: Events in order
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  events: { type: array, items: { $ref: "#/components/schemas/CloudEvent" } }
+                  next: { type: string }
 components:
   securitySchemes:
     bearer:
@@ -206,3 +264,19 @@ components:
         kind: { type: string, enum: [info, maintenance, incident] }
         banner_until: { type: string, format: date-time }
         created_at: { type: string, format: date-time }
+    CloudEvent:
+      type: object
+      description: CloudEvents 1.0. Webhook deliveries use the same shape, with webhook-id, webhook-timestamp and webhook-signature headers.
+      properties:
+        specversion: { type: string, const: "1.0" }
+        id: { type: string }
+        source: { type: string }
+        type:
+          type: string
+          enum: [ticket.created, ticket.updated, ticket.status_changed, comment.created, draft.proposed, draft.approved, draft.rejected, announcement.published, solution.proposed, solution.approved]
+        subject: { type: string, description: Ticket reference, when there is one. }
+        time: { type: string, format: date-time }
+        datacontenttype: { type: string }
+        data:
+          type: object
+          description: IDs and metadata such as ticket_id, ticket_ref, org_id, ticket_type, priority, status and links. Never ticket text.

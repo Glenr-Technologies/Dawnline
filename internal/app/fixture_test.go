@@ -17,6 +17,7 @@ import (
 	"testing"
 
 	"github.com/glenr-technologies/dawnline/internal/config"
+	"github.com/glenr-technologies/dawnline/internal/service"
 	"github.com/glenr-technologies/dawnline/internal/store"
 	"github.com/glenr-technologies/dawnline/internal/testdb"
 )
@@ -35,15 +36,17 @@ type fixture struct {
 	gary, grace *client // Globex Test customers
 	sam         *client // human agent
 	ada         *client // admin
+	bot         *client // AI agent scoped to Acme Test
 }
 
 // client is a browser session for one user.
 type client struct {
-	t    *testing.T
-	base string
-	http *http.Client
-	user store.User
-	p    store.Principal
+	t     *testing.T
+	base  string
+	http  *http.Client
+	user  store.User
+	p     store.Principal
+	token string // bearer token, for AI agents
 }
 
 func newConfig(t *testing.T) *config.Config {
@@ -78,6 +81,13 @@ func newFixture(t *testing.T) *fixture {
 	f.sam = f.signIn("sam@example.com", "Sam Support", "agent", "")
 	f.ada = f.signIn("ada@example.com", "Ada Admin", "admin", "")
 	f.acme, f.globex = f.alice.p.OrgIDs[0], f.gary.p.OrgIDs[0]
+
+	sa, token, err := a.Service().CreateServiceAccount(context.Background(), f.ada.p,
+		service.ServiceAccountInput{Name: "Acme bot", OrgIDs: []int64{f.acme}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.bot = &client{t: t, base: f.srv.URL, http: &http.Client{}, token: token, p: sa.Principal()}
 	return f
 }
 
@@ -148,6 +158,9 @@ func (c *client) api(method, path string, body any) (int, map[string]any) {
 	}
 	req, _ := http.NewRequest(method, c.base+path, rd)
 	req.Header.Set("Content-Type", "application/json")
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
 	res, err := c.http.Do(req)
 	if err != nil {
 		c.t.Fatal(err)

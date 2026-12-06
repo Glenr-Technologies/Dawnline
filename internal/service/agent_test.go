@@ -115,3 +115,43 @@ func numbers(ts []store.Ticket) []int64 {
 	}
 	return out
 }
+
+func TestAIAgentTicketTypeScope(t *testing.T) {
+	svc, seed := newService(t)
+	sa, _, err := svc.CreateServiceAccount(ctx, seed.Ada, service.ServiceAccountInput{
+		Name: "Incident bot", AllOrgs: true, TicketTypes: []string{"incident"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bot := sa.Principal()
+	q := mustCreate(t, svc, seed.Alice, question("A question"))
+	in := question("An incident")
+	in.Type = "incident"
+	inc := mustCreate(t, svc, seed.Gary, in)
+
+	if _, err := svc.GetTicket(ctx, bot, q.Number); !errors.Is(err, service.ErrNotFound) {
+		t.Errorf("bot reads a question: %v", err)
+	}
+	if _, err := svc.GetTicket(ctx, bot, inc.Number); err != nil {
+		t.Errorf("bot reads an incident: %v", err)
+	}
+	events, _ := svc.EventsAfter(ctx, bot, 0, 0)
+	if len(events) != 1 {
+		t.Errorf("bot sees %d events, want only the incident's", len(events))
+	}
+	if err := svc.UpdateTicket(ctx, bot, inc.Number, service.TicketUpdate{Status: "closed"}); !errors.Is(err, service.ErrForbidden) {
+		t.Errorf("bot changing status: %v", err)
+	}
+}
+
+func TestServiceAccountNeedsScope(t *testing.T) {
+	svc, seed := newService(t)
+	var inv *service.InvalidError
+	if _, _, err := svc.CreateServiceAccount(ctx, seed.Ada, service.ServiceAccountInput{Name: "x"}); !errors.As(err, &inv) {
+		t.Errorf("no scope err = %v", err)
+	}
+	if _, _, err := svc.CreateServiceAccount(ctx, seed.Sam, service.ServiceAccountInput{Name: "x", AllOrgs: true}); !errors.Is(err, service.ErrForbidden) {
+		t.Errorf("agent creating service account err = %v", err)
+	}
+}

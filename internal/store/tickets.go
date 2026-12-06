@@ -309,11 +309,12 @@ func (t *Tx) listComments(ctx context.Context, cond string, arg int64) ([]Commen
 	}
 	rows, _ := t.tx.Query(ctx, `
 		SELECT c.id, c.ticket_id, c.org_id, c.kind, c.body, c.user_id, c.agent_id,
-			coalesce(nullif(u.name, ''), u.email, 'AI agent'),
+			coalesce(nullif(u.name, ''), u.email, sa.name, 'AI agent'),
 			c.agent_id IS NOT NULL OR u.role IN ('agent', 'admin'),
 			coalesce(nullif(rv.name, ''), rv.email, ''), c.created_at
 		FROM comments c
 		LEFT JOIN users u ON u.id = c.user_id
+		LEFT JOIN service_accounts sa ON sa.id = c.agent_id
 		LEFT JOIN users rv ON rv.id = c.reviewed_by
 		WHERE `+where+` ORDER BY c.created_at, c.id`, q.args...)
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Comment, error) {

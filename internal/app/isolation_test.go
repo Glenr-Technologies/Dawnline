@@ -7,10 +7,15 @@ package app
 // Never weaken one to make a change pass.
 
 import (
+	"context"
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/glenr-technologies/dawnline/internal/service"
 )
 
 func TestIsolationTicketLists(t *testing.T) {
@@ -133,5 +138,106 @@ func TestIsolationAnnouncements(t *testing.T) {
 	}
 	if res := f.alice.post("/announcements", url.Values{"title": {"x"}, "body": {"y"}, "kind": {"info"}}); res.StatusCode != http.StatusForbidden {
 		t.Errorf("customer publish = %d, want 403", res.StatusCode)
+	}
+}
+
+func TestIsolationAIAgentScope(t *testing.T) {
+	f := newFixture(t)
+	acme := f.alice.createTicket("Acme outage")
+	globex := f.gary.createTicket("Globex outage")
+
+	if code, js := f.bot.api("GET", "/api/v1/tickets/"+acme, nil); code != http.StatusOK || js["title"] != "Acme outage" {
+		t.Fatalf("bot reading its own org: %d", code)
+	}
+	if code, _ := f.bot.api("GET", "/api/v1/tickets/"+globex, nil); code != http.StatusNotFound {
+		t.Errorf("bot reading another org: %d, want 404", code)
+	}
+	if _, js := f.bot.api("GET", "/api/v1/tickets?status=all", nil); len(js["tickets"].([]any)) != 1 {
+		t.Errorf("bot list: %v", js)
+	}
+	if code, _ := f.bot.api("GET", "/api/v1/orgs/"+itoa(f.globex)+"/history?q=outage", nil); code != http.StatusNotFound {
+		t.Errorf("bot searching another org's history: %d, want 404", code)
+	}
+	if _, js := f.bot.api("GET", "/api/v1/orgs/"+itoa(f.acme)+"/history?q=outage", nil); len(js["tickets"].([]any)) != 1 {
+		t.Errorf("bot history of own org: %v", js)
+	}
+	if code, _ := f.bot.api("POST", "/api/v1/tickets/"+globex+"/notes", map[string]string{"body": "x"}); code != http.StatusNotFound {
+		t.Errorf("bot note on another org: %d, want 404", code)
+	}
+
+	// The bot's notes reach staff, never customers.
+	if code, _ := f.bot.api("POST", "/api/v1/tickets/"+acme+"/notes", map[string]string{"body": "BOT-FINDING"}); code != http.StatusCreated {
+		t.Fatalf("bot note: %d", code)
+	}
+	if _, body := f.sam.get("/tickets/" + acme); !strings.Contains(body, "BOT-FINDING") || !strings.Contains(body, "Acme bot") {
+		t.Error("agent does not see the bot's note")
+	}
+	if _, body := f.alice.get("/tickets/" + acme); strings.Contains(body, "BOT-FINDING") {
+		t.Error("customer sees the bot's note")
+	}
+
+	// It can't act like a human.
+	if code, _ := f.bot.api("POST", "/api/v1/tickets/"+acme+"/replies", map[string]string{"body": "Hi!"}); code != http.StatusForbidden {
+		t.Errorf("bot public reply: %d, want 403", code)
+	}
+	if code, _ := f.bot.api("POST", "/api/v1/tickets", map[string]any{"title": "x", "description": "y", "type": "question", "priority": "P3"}); code != http.StatusForbidden {
+		t.Errorf("bot create ticket: %d, want 403", code)
+	}
+}
+
+func TestIsolationEvents(t *testing.T) {
+	f := newFixture(t)
+	f.alice.createTicket("ACME-SECRET-TITLE")
+	f.gary.createTicket("GLOBEX-SECRET-TITLE")
+
+	code, js := f.bot.api("GET", "/api/v1/events?after=0", nil)
+	if code != http.StatusOK {
+		t.Fatalf("events: %d", code)
+	}
+	evs := js["events"].([]any)
+	if len(evs) != 1 {
+		t.Fatalf("bot sees %d events, want only Acme's 1", len(evs))
+	}
+	raw := fmtJSON(js)
+	if strings.Contains(raw, "SECRET") || strings.Contains(raw, "Details of") {
+		t.Errorf("event payload carries ticket text: %s", raw)
+	}
+	if code, _ := f.alice.api("GET", "/api/v1/events", nil); code != http.StatusForbidden {
+		t.Errorf("customer reading events: %d, want 403", code)
+	}
+	if _, js := f.ada.api("GET", "/api/v1/events?after=0", nil); len(js["events"].([]any)) != 2 {
+		t.Errorf("admin sees %d events, want 2", len(js["events"].([]any)))
+	}
+}
+
+func TestIsolationWebhookPayloads(t *testing.T) {
+	f := newFixture(t)
+	got := make(chan string, 10)
+	receiver := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		got <- string(b)
+	}))
+	defer receiver.Close()
+
+	_, err := f.app.Service().CreateWebhook(context.Background(), f.ada.p,
+		service.WebhookInput{URL: receiver.URL, OrgIDs: []int64{f.acme}}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.alice.createTicket("ACME-SECRET-TITLE")
+	f.gary.createTicket("GLOBEX-SECRET-TITLE")
+	if err := f.app.dispatcher.RunOnce(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	close(got)
+	var bodies []string
+	for b := range got {
+		bodies = append(bodies, b)
+	}
+	if len(bodies) != 1 {
+		t.Fatalf("receiver got %d deliveries, want only Acme's 1", len(bodies))
+	}
+	if strings.Contains(bodies[0], "SECRET") || strings.Contains(bodies[0], "Details of") {
+		t.Errorf("webhook payload carries ticket text: %s", bodies[0])
 	}
 }

@@ -26,7 +26,7 @@
   </article>
   {{range .Data.Comments}}
   <article class="msg {{.Kind}} {{if .AuthorStaff}}staff{{end}}">
-    {{template "avatar" (dict "Name" .AuthorName "Kind" (or (and .AgentID "ai") (and .AuthorStaff "staff") "customer"))}}
+    {{template "avatar" (dict "Name" .AuthorName "Kind" (or (and .AgentID (not .ReviewedBy) "ai") (and .AuthorStaff "staff") "customer"))}}
     <div class="bubble">
       <header>
         <strong>{{.AuthorName}}</strong>

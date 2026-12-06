@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"golang.org/x/oauth2"
@@ -157,9 +158,12 @@ func loginFromClaims(subject string, claims map[string]any) store.Login {
 }
 
 // LocalPath returns p if it is a path on this site, or "/" otherwise.
-// It stops open redirects through ?next=.
+// It stops open redirects through ?next=. Control characters are refused
+// because browsers strip them, so "/\t/evil.example" would become
+// "//evil.example".
 func LocalPath(p string) string {
-	if !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || strings.HasPrefix(p, "/\\") {
+	if !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || strings.HasPrefix(p, "/\\") ||
+		strings.ContainsFunc(p, unicode.IsControl) {
 		return "/"
 	}
 	return p

@@ -1,0 +1,21 @@
+name: Feature request
+description: Suggest a change or something new.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Dawnline aims to stay small. docs/SPEC.md section 15 lists what v1
+        leaves out on purpose; check it first.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you trying to do, and what gets in the way?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: How you'd like it to work. Optional.

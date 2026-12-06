@@ -44,6 +44,9 @@ func (a *App) autoClose(ctx context.Context) error {
 
 func (a *App) cleanSessions(ctx context.Context) error {
 	return a.store.Tx(ctx, store.System(), func(tx *store.Tx) error {
-		return tx.DeleteExpiredSessions(ctx)
+		if err := tx.DeleteExpiredSessions(ctx); err != nil {
+			return err
+		}
+		return tx.DeleteExpiredOAuth(ctx)
 	})
 }

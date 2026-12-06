@@ -257,11 +257,11 @@ type Comment struct {
 
 // NewComment is the input for AddComment.
 type NewComment struct {
-	TicketID   int64
-	OrgID      int64
-	Kind       string
-	Body       string
-	ReviewedBy *int64 // the human who approved an AI draft
+	TicketID int64
+	OrgID    int64
+	Kind     string
+	Body     string
+	DraftID  *int64 // set when an approved AI draft is published
 }
 
 // AddComment adds a comment written by the caller.
@@ -269,18 +269,27 @@ func (t *Tx) AddComment(ctx context.Context, n NewComment) (Comment, error) {
 	if !t.p.SeesOrg(n.OrgID) {
 		return Comment{}, ErrNotFound
 	}
-	var userID, agentID *int64
+	var userID, agentID, reviewedBy *int64
 	if t.p.UserID != 0 {
 		userID = &t.p.UserID
 	}
 	if t.p.ServiceAccountID != 0 {
 		agentID = &t.p.ServiceAccountID
 	}
+	if n.DraftID != nil {
+		// The human who approves an AI draft posts it and is its reviewer.
+		// The AI agent that wrote it is recorded too.
+		reviewedBy = userID
+		err := t.tx.QueryRow(ctx, `SELECT proposed_by FROM drafts WHERE id = $1`, *n.DraftID).Scan(&agentID)
+		if err != nil {
+			return Comment{}, notFound(err)
+		}
+	}
 	var id int64
 	err := t.tx.QueryRow(ctx, `
-		INSERT INTO comments (ticket_id, org_id, kind, body, user_id, agent_id, reviewed_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-		n.TicketID, n.OrgID, n.Kind, n.Body, userID, agentID, n.ReviewedBy).Scan(&id)
+		INSERT INTO comments (ticket_id, org_id, kind, body, user_id, agent_id, reviewed_by, draft_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+		n.TicketID, n.OrgID, n.Kind, n.Body, userID, agentID, reviewedBy, n.DraftID).Scan(&id)
 	if err != nil {
 		return Comment{}, err
 	}
@@ -310,7 +319,7 @@ func (t *Tx) listComments(ctx context.Context, cond string, arg int64) ([]Commen
 	rows, _ := t.tx.Query(ctx, `
 		SELECT c.id, c.ticket_id, c.org_id, c.kind, c.body, c.user_id, c.agent_id,
 			coalesce(nullif(u.name, ''), u.email, sa.name, 'AI agent'),
-			c.agent_id IS NOT NULL OR u.role IN ('agent', 'admin'),
+			c.agent_id IS NOT NULL OR coalesce(u.role IN ('agent', 'admin'), false),
 			coalesce(nullif(rv.name, ''), rv.email, ''), c.created_at
 		FROM comments c
 		LEFT JOIN users u ON u.id = c.user_id

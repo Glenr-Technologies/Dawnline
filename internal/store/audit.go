@@ -27,6 +27,9 @@ func (t *Tx) Audit(ctx context.Context, action string, orgID, ticketID *int64, d
 	if detail == nil {
 		detail = map[string]any{}
 	}
+	if t.p.Via != "" {
+		detail["via"] = t.p.Via
+	}
 	_, err := t.tx.Exec(ctx, `
 		INSERT INTO audit_log (actor, user_id, agent_id, action, org_id, ticket_id, detail)
 		VALUES ($1, nullif($2, 0), nullif($3, 0), $4, $5, $6, $7)`,

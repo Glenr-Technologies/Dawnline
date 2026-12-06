@@ -187,3 +187,38 @@ func fmtJSON(v any) string {
 	b, _ := json.Marshal(v)
 	return string(b)
 }
+
+// mcp sends one JSON-RPC request to /mcp and returns the HTTP status and
+// the decoded response.
+func (c *client) mcp(method string, params any) (int, map[string]any) {
+	c.t.Helper()
+	return c.api("POST", "/mcp", map[string]any{"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
+}
+
+// tool calls an MCP tool and returns its result object.
+func (c *client) tool(name string, args map[string]any) map[string]any {
+	c.t.Helper()
+	code, res := c.mcp("tools/call", map[string]any{"name": name, "arguments": args})
+	if code != http.StatusOK || res["result"] == nil {
+		c.t.Fatalf("tools/call %s: %d %v", name, code, res)
+	}
+	return res["result"].(map[string]any)
+}
+
+// toolNames lists the MCP tools offered to the client.
+func (c *client) toolNames() []string {
+	c.t.Helper()
+	_, res := c.mcp("tools/list", nil)
+	var names []string
+	for _, t := range res["result"].(map[string]any)["tools"].([]any) {
+		names = append(names, t.(map[string]any)["name"].(string))
+	}
+	return names
+}
+
+// withToken returns a client that calls the API with a bearer token only.
+func (f *fixture) withToken(token string) *client {
+	return &client{t: f.t, base: f.srv.URL, http: &http.Client{}, token: token}
+}
+
+func t0() context.Context { return context.Background() }

@@ -32,6 +32,11 @@ type Principal struct {
 
 	// System marks the portal's own background jobs.
 	System bool
+
+	// Via names the token a person called with, such as "oauth:<client>",
+	// so the audit log shows when a script or AI client acted for them.
+	// It is empty for a browser session.
+	Via string
 }
 
 // System is the principal for background jobs such as the dispatcher.
@@ -46,6 +51,11 @@ func (p Principal) IsCustomer() bool { return p.UserID != 0 && p.Role == RoleCus
 func (p Principal) IsHumanAgent() bool {
 	return p.UserID != 0 && (p.Role == RoleAgent || p.Role == RoleAdmin)
 }
+
+// IsStaffToken reports whether p is support staff calling with a personal
+// or OAuth token rather than from the web UI. That is how AI clients act
+// for a person, so such callers may not post replies customers see.
+func (p Principal) IsStaffToken() bool { return p.IsHumanAgent() && p.Via != "" }
 
 // IsAdmin reports whether p is an installation admin.
 func (p Principal) IsAdmin() bool { return p.UserID != 0 && p.Role == RoleAdmin }

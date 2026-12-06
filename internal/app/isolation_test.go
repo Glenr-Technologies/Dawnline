@@ -241,3 +241,88 @@ func TestIsolationWebhookPayloads(t *testing.T) {
 		t.Errorf("webhook payload carries ticket text: %s", bodies[0])
 	}
 }
+
+func TestIsolationDrafts(t *testing.T) {
+	f := newFixture(t)
+	ref := f.alice.createTicket("Needs an answer")
+	other := f.gary.createTicket("Globex question")
+
+	code, js := f.bot.api("POST", "/api/v1/tickets/"+ref+"/drafts", map[string]string{"body": "DRAFT-TEXT"})
+	if code != http.StatusCreated {
+		t.Fatalf("propose: %d %v", code, js)
+	}
+	draftID := int64(js["id"].(float64))
+	if code, _ := f.bot.api("POST", "/api/v1/tickets/"+other+"/drafts", map[string]string{"body": "x"}); code != http.StatusNotFound {
+		t.Errorf("draft on another org: %d, want 404", code)
+	}
+	if code, _ := f.bot.api("POST", "/api/v1/tickets/"+ref+"/triage", map[string]string{"priority": "P1", "summary": "TRIAGE-TEXT"}); code != http.StatusCreated {
+		t.Errorf("triage: %d", code)
+	}
+
+	// Customers see neither the draft nor the triage, anywhere.
+	for _, c := range []*client{f.alice, f.anna} {
+		if _, body := c.get("/tickets/" + ref); strings.Contains(body, "DRAFT-TEXT") || strings.Contains(body, "TRIAGE-TEXT") {
+			t.Errorf("%s sees AI proposals in the UI", c.user.Email)
+		}
+		if _, js := c.api("GET", "/api/v1/tickets/"+ref, nil); strings.Contains(fmtJSON(js), "DRAFT-TEXT") {
+			t.Errorf("%s sees the draft through the API", c.user.Email)
+		}
+		if code, _ := c.api("GET", "/api/v1/tickets/"+ref+"/drafts", nil); code != http.StatusForbidden {
+			t.Errorf("%s listing drafts: %d, want 403", c.user.Email, code)
+		}
+		if code, _ := c.get("/drafts"); code != http.StatusNotFound {
+			t.Errorf("%s on the drafts page: %d, want 404", c.user.Email, code)
+		}
+	}
+
+	// No API route approves a draft. Only a human in the UI can.
+	for _, path := range []string{"/api/v1/drafts/" + itoa(draftID) + "/approve", "/api/v1/tickets/" + ref + "/drafts/" + itoa(draftID) + "/approve"} {
+		if code, _ := f.bot.api("POST", path, map[string]string{"body": "x"}); code != http.StatusNotFound && code != http.StatusMethodNotAllowed {
+			t.Errorf("API approve route %s answered %d", path, code)
+		}
+	}
+	if res := f.alice.post("/drafts/"+itoa(draftID)+"/approve", url.Values{"body": {"x"}}); res.StatusCode != http.StatusForbidden {
+		t.Errorf("customer approving: %d, want 403", res.StatusCode)
+	}
+
+	if _, body := f.sam.get("/tickets/" + ref); !strings.Contains(body, "DRAFT-TEXT") || !strings.Contains(body, "TRIAGE-TEXT") {
+		t.Fatal("agent does not see the draft and triage")
+	}
+	res := f.sam.post("/drafts/"+itoa(draftID)+"/approve", url.Values{"body": {"APPROVED-TEXT"}, "back": {"/tickets/" + ref}})
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("approve: %d", res.StatusCode)
+	}
+	_, body := f.alice.get("/tickets/" + ref)
+	if !strings.Contains(body, "APPROVED-TEXT") || !strings.Contains(body, "Prepared with AI assistance, reviewed by Sam Support") {
+		t.Error("approved reply missing or unlabelled for the customer")
+	}
+	if strings.Contains(body, "DRAFT-TEXT") {
+		t.Error("customer sees the original draft text")
+	}
+}
+
+func TestIsolationMCP(t *testing.T) {
+	f := newFixture(t)
+	globex := f.gary.createTicket("GLOBEX-MCP-SECRET")
+	f.alice.createTicket("Acme via MCP")
+
+	for _, c := range []*client{f.alice, f.anna, f.bot} {
+		res := c.tool("get_ticket", map[string]any{"ref": globex})
+		if res["isError"] != true || strings.Contains(fmtJSON(res), "GLOBEX-MCP-SECRET") {
+			t.Errorf("%s reads a Globex ticket through MCP", c.p.Name)
+		}
+	}
+	list := f.alice.tool("list_tickets", map[string]any{"status": "all", "query": "secret"})
+	if strings.Contains(fmtJSON(list), "GLOBEX") {
+		t.Error("MCP search leaks another org's ticket")
+	}
+	if res := f.alice.tool("add_reply", map[string]any{"ref": globex, "body": "x"}); res["isError"] != true {
+		t.Error("customer replied to another org's ticket through MCP")
+	}
+	if res := f.bot.tool("search_org_history", map[string]any{"org_id": f.globex, "query": "secret"}); res["isError"] != true {
+		t.Error("AI agent searched another org's history through MCP")
+	}
+	if res := f.bot.tool("propose_reply", map[string]any{"ref": globex, "body": "x"}); res["isError"] != true {
+		t.Error("AI agent drafted on another org's ticket through MCP")
+	}
+}

@@ -75,7 +75,7 @@ paths:
       - { $ref: "#/components/parameters/Ref" }
     post:
       summary: Reply on a ticket
-      description: A customer reply moves a waiting ticket to open and reopens a resolved one.
+      description: A customer reply moves a waiting ticket to open and reopens a resolved one. Staff calling with a personal or OAuth token get 403; staff reply in the web UI.
       requestBody:
         required: true
         content:
@@ -136,6 +136,61 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Comment" }
         "403": { description: Customers can't add notes. }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /tickets/{ref}/drafts:
+    parameters:
+      - { $ref: "#/components/parameters/Ref" }
+    post:
+      summary: Propose a reply draft (AI agents only)
+      description: |
+        The draft waits for a human agent, who approves, edits or rejects it in the
+        web UI. There is no API to approve a draft. A newer draft supersedes older ones.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: { type: string, description: Markdown. Cite your sources. }
+      responses:
+        "201":
+          description: Draft stored
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Draft" }
+        "403": { description: Only AI agents propose drafts. }
+        "404": { $ref: "#/components/responses/NotFound" }
+    get:
+      summary: List a ticket's drafts, with decisions and rejection reasons (staff only)
+      responses:
+        "200":
+          description: Drafts, oldest first
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  drafts: { type: array, items: { $ref: "#/components/schemas/Draft" } }
+  /tickets/{ref}/triage:
+    parameters:
+      - { $ref: "#/components/parameters/Ref" }
+    post:
+      summary: Suggest priority, type and a summary (AI agents only)
+      description: A human applies or dismisses the suggestion with one click.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                priority: { $ref: "#/components/schemas/Priority" }
+                type: { $ref: "#/components/schemas/TicketType" }
+                summary: { type: string, maxLength: 2000 }
+      responses:
+        "201": { description: Suggestion stored }
         "404": { $ref: "#/components/responses/NotFound" }
   /orgs/{id}/history:
     parameters:
@@ -280,3 +335,16 @@ components:
         data:
           type: object
           description: IDs and metadata such as ticket_id, ticket_ref, org_id, ticket_type, priority, status and links. Never ticket text.
+    Draft:
+      type: object
+      properties:
+        id: { type: integer }
+        ticket: { type: string }
+        body: { type: string }
+        status: { type: string, enum: [proposed, approved, rejected, superseded] }
+        agent: { type: string }
+        decided_by: { type: string }
+        decided_at: { type: string, format: date-time }
+        reason: { type: string, description: Why a human rejected it. }
+        published_body: { type: string, description: What was sent, after any human edits. }
+        created_at: { type: string, format: date-time }

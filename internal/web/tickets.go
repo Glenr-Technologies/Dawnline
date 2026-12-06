@@ -122,6 +122,14 @@ func (s *Server) ticketPage(w http.ResponseWriter, r *http.Request, p store.Prin
 			return
 		}
 		data["Statuses"], data["Types"], data["Priorities"] = store.Statuses, store.TicketTypes, store.Priorities
+		if data["Drafts"], err = s.svc.TicketDrafts(r.Context(), p, n); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if data["Triage"], err = s.svc.PendingTriage(r.Context(), p, n); err != nil {
+			s.fail(w, r, err)
+			return
+		}
 	}
 	s.render(w, r, http.StatusOK, "ticket", s.svc.Ref(v.Ticket.Number)+" "+v.Ticket.Title, data)
 }

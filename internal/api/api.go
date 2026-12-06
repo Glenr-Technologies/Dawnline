@@ -52,6 +52,11 @@ func (a *API) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/tickets/{ref}/notes", a.authed(a.addNote))
 	mux.HandleFunc("GET /api/v1/orgs/{id}/history", a.authed(a.orgHistory))
 	mux.HandleFunc("GET /api/v1/events", a.authed(a.listEvents))
+	mux.HandleFunc("POST /api/v1/tickets/{ref}/drafts", a.authed(a.proposeDraft))
+	mux.HandleFunc("GET /api/v1/tickets/{ref}/drafts", a.authed(a.listDrafts))
+	mux.HandleFunc("POST /api/v1/tickets/{ref}/triage", a.authed(a.suggestTriage))
+	// There is deliberately no route to approve a draft. Approval happens
+	// only in the web UI, so a human always reads the text first.
 }
 
 type handler func(w http.ResponseWriter, r *http.Request, p store.Principal)
@@ -107,14 +112,16 @@ func decode(w http.ResponseWriter, r *http.Request, v any) error {
 	return nil
 }
 
-type orgJSON struct {
+// Org is an org as API callers see it.
+type Org struct {
 	ID   int64  `json:"id"`
 	Name string `json:"name"`
 }
 
-type ticketJSON struct {
+// Ticket is a ticket as API callers see it.
+type Ticket struct {
 	Ref         string     `json:"ref"`
-	Org         orgJSON    `json:"org"`
+	Org         Org        `json:"org"`
 	Title       string     `json:"title"`
 	Description string     `json:"description"`
 	Type        string     `json:"type"`
@@ -128,10 +135,11 @@ type ticketJSON struct {
 	UpdatedAt   time.Time  `json:"updated_at"`
 	ResolvedAt  *time.Time `json:"resolved_at,omitempty"`
 	ClosedAt    *time.Time `json:"closed_at,omitempty"`
-	Comments    []comment  `json:"comments,omitempty"`
+	Comments    []Comment  `json:"comments,omitempty"`
 }
 
-type comment struct {
+// Comment is a comment as API callers see it.
+type Comment struct {
 	ID         int64     `json:"id"`
 	Kind       string    `json:"kind"`
 	Body       string    `json:"body"`
@@ -141,21 +149,23 @@ type comment struct {
 	CreatedAt  time.Time `json:"created_at"`
 }
 
-func (a *API) ticket(t store.Ticket) ticketJSON {
-	j := ticketJSON{
-		Ref: a.svc.Ref(t.Number), Org: orgJSON{t.OrgID, t.OrgName}, Title: t.Title,
+// TicketView is how a ticket looks to API and MCP callers.
+func TicketView(svc *service.Service, t store.Ticket) Ticket {
+	j := Ticket{
+		Ref: svc.Ref(t.Number), Org: Org{t.OrgID, t.OrgName}, Title: t.Title,
 		Description: t.Description, Type: t.Type, Priority: t.Priority, Status: t.Status,
 		Source: t.Source, Requester: t.RequesterName, Assignee: t.AssigneeName,
 		CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, ResolvedAt: t.ResolvedAt, ClosedAt: t.ClosedAt,
 	}
 	if t.FollowUpOf != nil {
-		j.FollowUpOf = a.svc.Ref(*t.FollowUpOf)
+		j.FollowUpOf = svc.Ref(*t.FollowUpOf)
 	}
 	return j
 }
 
-func toComment(c store.Comment) comment {
-	return comment{ID: c.ID, Kind: c.Kind, Body: c.Body, Author: c.AuthorName, Staff: c.AuthorStaff,
+// CommentView is how a comment looks to API and MCP callers.
+func CommentView(c store.Comment) Comment {
+	return Comment{ID: c.ID, Kind: c.Kind, Body: c.Body, Author: c.AuthorName, Staff: c.AuthorStaff,
 		ReviewedBy: c.ReviewedBy, CreatedAt: c.CreatedAt}
 }
 
@@ -165,9 +175,9 @@ func (a *API) listOrgs(w http.ResponseWriter, r *http.Request, p store.Principal
 		a.fail(w, r, err)
 		return
 	}
-	out := make([]orgJSON, len(orgs))
+	out := make([]Org, len(orgs))
 	for i, o := range orgs {
-		out[i] = orgJSON{o.ID, o.Name}
+		out[i] = Org{o.ID, o.Name}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"orgs": out})
 }
@@ -191,9 +201,9 @@ func (a *API) listTickets(w http.ResponseWriter, r *http.Request, p store.Princi
 		a.fail(w, r, err)
 		return
 	}
-	out := make([]ticketJSON, len(tickets))
+	out := make([]Ticket, len(tickets))
 	for i, t := range tickets {
-		out[i] = a.ticket(t)
+		out[i] = TicketView(a.svc, t)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"tickets": out})
 }
@@ -228,7 +238,7 @@ func (a *API) createTicket(w http.ResponseWriter, r *http.Request, p store.Princ
 		a.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, a.ticket(t))
+	writeJSON(w, http.StatusCreated, TicketView(a.svc, t))
 }
 
 func (a *API) getTicket(w http.ResponseWriter, r *http.Request, p store.Principal) {
@@ -242,10 +252,10 @@ func (a *API) getTicket(w http.ResponseWriter, r *http.Request, p store.Principa
 		a.fail(w, r, err)
 		return
 	}
-	j := a.ticket(v.Ticket)
-	j.Comments = make([]comment, len(v.Comments))
+	j := TicketView(a.svc, v.Ticket)
+	j.Comments = make([]Comment, len(v.Comments))
 	for i, c := range v.Comments {
-		j.Comments[i] = toComment(c)
+		j.Comments[i] = CommentView(c)
 	}
 	writeJSON(w, http.StatusOK, j)
 }
@@ -266,7 +276,7 @@ func (a *API) reply(w http.ResponseWriter, r *http.Request, p store.Principal) {
 		a.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, toComment(c))
+	writeJSON(w, http.StatusCreated, CommentView(c))
 }
 
 func (a *API) reopen(w http.ResponseWriter, r *http.Request, p store.Principal) {
@@ -281,7 +291,8 @@ func (a *API) reopen(w http.ResponseWriter, r *http.Request, p store.Principal) 
 	w.WriteHeader(http.StatusNoContent)
 }
 
-type announcementJSON struct {
+// Announcement is an announcement as API callers see it.
+type Announcement struct {
 	ID          int64      `json:"id"`
 	Title       string     `json:"title"`
 	Body        string     `json:"body"`
@@ -296,9 +307,9 @@ func (a *API) listAnnouncements(w http.ResponseWriter, r *http.Request, p store.
 		a.fail(w, r, err)
 		return
 	}
-	out := make([]announcementJSON, len(list))
+	out := make([]Announcement, len(list))
 	for i, an := range list {
-		out[i] = announcementJSON{an.ID, an.Title, an.Body, an.Kind, an.BannerUntil, an.CreatedAt}
+		out[i] = Announcement{an.ID, an.Title, an.Body, an.Kind, an.BannerUntil, an.CreatedAt}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"announcements": out})
 }

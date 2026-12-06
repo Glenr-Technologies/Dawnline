@@ -15,6 +15,7 @@ import (
 	"github.com/glenr-technologies/dawnline/internal/auth"
 	"github.com/glenr-technologies/dawnline/internal/config"
 	"github.com/glenr-technologies/dawnline/internal/events"
+	"github.com/glenr-technologies/dawnline/internal/mcp"
 	"github.com/glenr-technologies/dawnline/internal/service"
 	"github.com/glenr-technologies/dawnline/internal/store"
 	"github.com/glenr-technologies/dawnline/internal/web"
@@ -30,7 +31,11 @@ type App struct {
 	handler http.Handler
 
 	dispatcher *events.Dispatcher
+	mcp        *mcp.Server
 }
+
+// Version is the portal's version, set at build time with -ldflags.
+var Version = "dev"
 
 // New builds the portal. It reaches the identity provider when one is set.
 func New(ctx context.Context, cfg *config.Config, st *store.Store, log *slog.Logger) (*App, error) {
@@ -57,8 +62,17 @@ func New(ctx context.Context, cfg *config.Config, st *store.Store, log *slog.Log
 	web.New(cfg, a.svc, a.auth, oidc, log).Register(mux)
 	api.New(a.svc, cfg.BaseURL.String(), log).Register(mux)
 
+	a.mcp = mcp.New(a.svc, a.auth, Version, log)
+	mux.Handle("/mcp", a.mcp)
+	mux.HandleFunc("GET /.well-known/oauth-protected-resource", a.auth.ResourceMetadata)
+	mux.HandleFunc("GET /.well-known/oauth-protected-resource/mcp", a.auth.ResourceMetadata)
+	mux.HandleFunc("GET /.well-known/oauth-authorization-server", a.auth.ServerMetadata)
+	mux.HandleFunc("POST /oauth/register", a.auth.Register)
+	mux.HandleFunc("POST /oauth/token", a.auth.Token)
+
 	// Requests run through these from the outside in.
 	var h http.Handler = mux
+	h = a.rateLimit(newLimiter(10, 60), h)
 	h = a.auth.Middleware(h)
 	h = http.NewCrossOriginProtection().Handler(h)
 	h = securityHeaders(h)

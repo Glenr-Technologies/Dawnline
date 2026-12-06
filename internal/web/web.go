@@ -94,6 +94,13 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /admin/deliveries/{id}/retry", s.signedIn(s.retryDelivery))
 	mux.HandleFunc("GET /admin/audit", s.signedIn(s.auditPage))
 
+	mux.HandleFunc("GET /settings/tokens", s.signedIn(s.tokensPage))
+	mux.HandleFunc("POST /settings/tokens", s.signedIn(s.createToken))
+	mux.HandleFunc("POST /settings/tokens/{id}/revoke", s.signedIn(s.revokeToken))
+	mux.HandleFunc("POST /settings/apps/revoke", s.signedIn(s.revokeGrant))
+	mux.HandleFunc("GET /oauth/authorize", s.signedIn(s.authorizePage))
+	mux.HandleFunc("POST /oauth/authorize", s.signedIn(s.authorize))
+
 	mux.HandleFunc("GET /admin/orgs", s.signedIn(s.orgsPage))
 	mux.HandleFunc("POST /admin/orgs", s.signedIn(s.createOrg))
 	mux.HandleFunc("GET /admin/orgs/{id}", s.signedIn(s.orgPage))

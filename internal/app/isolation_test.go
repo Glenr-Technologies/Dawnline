@@ -300,3 +300,29 @@ func TestIsolationDrafts(t *testing.T) {
 		t.Error("customer sees the original draft text")
 	}
 }
+
+func TestIsolationMCP(t *testing.T) {
+	f := newFixture(t)
+	globex := f.gary.createTicket("GLOBEX-MCP-SECRET")
+	f.alice.createTicket("Acme via MCP")
+
+	for _, c := range []*client{f.alice, f.anna, f.bot} {
+		res := c.tool("get_ticket", map[string]any{"ref": globex})
+		if res["isError"] != true || strings.Contains(fmtJSON(res), "GLOBEX-MCP-SECRET") {
+			t.Errorf("%s reads a Globex ticket through MCP", c.p.Name)
+		}
+	}
+	list := f.alice.tool("list_tickets", map[string]any{"status": "all", "query": "secret"})
+	if strings.Contains(fmtJSON(list), "GLOBEX") {
+		t.Error("MCP search leaks another org's ticket")
+	}
+	if res := f.alice.tool("add_reply", map[string]any{"ref": globex, "body": "x"}); res["isError"] != true {
+		t.Error("customer replied to another org's ticket through MCP")
+	}
+	if res := f.bot.tool("search_org_history", map[string]any{"org_id": f.globex, "query": "secret"}); res["isError"] != true {
+		t.Error("AI agent searched another org's history through MCP")
+	}
+	if res := f.bot.tool("propose_reply", map[string]any{"ref": globex, "body": "x"}); res["isError"] != true {
+		t.Error("AI agent drafted on another org's ticket through MCP")
+	}
+}

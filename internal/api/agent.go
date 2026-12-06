@@ -29,7 +29,7 @@ func (a *API) addNote(w http.ResponseWriter, r *http.Request, p store.Principal)
 		a.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, toComment(c))
+	writeJSON(w, http.StatusCreated, CommentView(c))
 }
 
 func (a *API) orgHistory(w http.ResponseWriter, r *http.Request, p store.Principal) {
@@ -39,9 +39,9 @@ func (a *API) orgHistory(w http.ResponseWriter, r *http.Request, p store.Princip
 		a.fail(w, r, err)
 		return
 	}
-	out := make([]ticketJSON, len(tickets))
+	out := make([]Ticket, len(tickets))
 	for i, t := range tickets {
-		out[i] = a.ticket(t)
+		out[i] = TicketView(a.svc, t)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"tickets": out})
 }
@@ -63,7 +63,8 @@ func (a *API) listEvents(w http.ResponseWriter, r *http.Request, p store.Princip
 	writeJSON(w, http.StatusOK, map[string]any{"events": out, "next": strconv.FormatInt(next, 10)})
 }
 
-type draftJSON struct {
+// Draft is an AI draft as staff API callers see it.
+type Draft struct {
 	ID            int64      `json:"id"`
 	Ticket        string     `json:"ticket"`
 	Body          string     `json:"body"`
@@ -76,9 +77,10 @@ type draftJSON struct {
 	CreatedAt     time.Time  `json:"created_at"`
 }
 
-func (a *API) draft(d store.Draft) draftJSON {
-	return draftJSON{
-		ID: d.ID, Ticket: a.svc.Ref(d.TicketNumber), Body: d.Body, Status: d.Status, Agent: d.AgentName,
+// DraftView is how a draft looks to staff API and MCP callers.
+func DraftView(svc *service.Service, d store.Draft) Draft {
+	return Draft{
+		ID: d.ID, Ticket: svc.Ref(d.TicketNumber), Body: d.Body, Status: d.Status, Agent: d.AgentName,
 		DecidedBy: d.DecidedByName, DecidedAt: d.DecidedAt, Reason: d.Reason, PublishedBody: d.PublishedBody,
 		CreatedAt: d.CreatedAt,
 	}
@@ -100,7 +102,7 @@ func (a *API) proposeDraft(w http.ResponseWriter, r *http.Request, p store.Princ
 		a.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, a.draft(d))
+	writeJSON(w, http.StatusCreated, DraftView(a.svc, d))
 }
 
 func (a *API) listDrafts(w http.ResponseWriter, r *http.Request, p store.Principal) {
@@ -113,9 +115,9 @@ func (a *API) listDrafts(w http.ResponseWriter, r *http.Request, p store.Princip
 		a.fail(w, r, err)
 		return
 	}
-	out := make([]draftJSON, len(drafts))
+	out := make([]Draft, len(drafts))
 	for i, d := range drafts {
-		out[i] = a.draft(d)
+		out[i] = DraftView(a.svc, d)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"drafts": out})
 }

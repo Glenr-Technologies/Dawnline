@@ -257,11 +257,11 @@ type Comment struct {
 
 // NewComment is the input for AddComment.
 type NewComment struct {
-	TicketID   int64
-	OrgID      int64
-	Kind       string
-	Body       string
-	DraftID    *int64 // set when an approved AI draft is published
+	TicketID int64
+	OrgID    int64
+	Kind     string
+	Body     string
+	DraftID  *int64 // set when an approved AI draft is published
 }
 
 // AddComment adds a comment written by the caller.

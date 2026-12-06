@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/glenr-technologies/dawnline/internal/api"
 	"github.com/glenr-technologies/dawnline/internal/auth"
 	"github.com/glenr-technologies/dawnline/internal/config"
 	"github.com/glenr-technologies/dawnline/internal/service"
@@ -47,6 +48,7 @@ func New(ctx context.Context, cfg *config.Config, st *store.Store, log *slog.Log
 	mux.HandleFunc("GET /readyz", a.readyz)
 	mux.HandleFunc("GET /brand-colour.css", a.brandColour)
 	web.New(cfg, a.svc, a.auth, oidc, log).Register(mux)
+	api.New(a.svc, log).Register(mux)
 
 	// Requests run through these from the outside in.
 	var h http.Handler = mux

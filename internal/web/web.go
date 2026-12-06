@@ -40,7 +40,15 @@ type Server struct {
 
 // New parses the templates and returns a Server.
 func New(cfg *config.Config, svc *service.Service, a *auth.Auth, o *auth.OIDC, log *slog.Logger) *Server {
-	return &Server{cfg: cfg, svc: svc, auth: a, oidc: o, log: log, pages: parsePages()}
+	s := &Server{cfg: cfg, svc: svc, auth: a, oidc: o, log: log}
+	s.pages = parsePages(template.FuncMap{
+		"ref":      svc.Ref,
+		"markdown": markdown,
+		"date":     func(t time.Time) string { return t.Format("2 Jan 2006 15:04") },
+		"status":   statusLabel,
+		"lower":    strings.ToLower,
+	})
+	return s
 }
 
 // Register adds the UI routes to mux.
@@ -58,6 +66,13 @@ func (s *Server) Register(mux *http.ServeMux) {
 	if s.cfg.DevMode {
 		mux.HandleFunc("POST /dev/login", s.devLogin)
 	}
+
+	mux.HandleFunc("GET /tickets", s.signedIn(s.ticketsPage))
+	mux.HandleFunc("GET /tickets/new", s.signedIn(s.newTicketPage))
+	mux.HandleFunc("POST /tickets", s.signedIn(s.createTicket))
+	mux.HandleFunc("GET /tickets/{ref}", s.signedIn(s.ticketPage))
+	mux.HandleFunc("POST /tickets/{ref}/replies", s.signedIn(s.reply))
+	mux.HandleFunc("POST /tickets/{ref}/reopen", s.signedIn(s.reopen))
 
 	mux.HandleFunc("GET /admin/orgs", s.signedIn(s.orgsPage))
 	mux.HandleFunc("POST /admin/orgs", s.signedIn(s.createOrg))
@@ -260,10 +275,7 @@ func (s *Server) removeMember(w http.ResponseWriter, r *http.Request, p store.Pr
 	back(w, r, "/admin/orgs/"+strconv.FormatInt(id, 10), "Member removed.")
 }
 
-func parsePages() map[string]*template.Template {
-	funcs := template.FuncMap{
-		"date": func(t time.Time) string { return t.Format("2 Jan 2006 15:04") },
-	}
+func parsePages(funcs template.FuncMap) map[string]*template.Template {
 	layout := template.Must(template.New("layout").Funcs(funcs).ParseFS(templateFS, "templates/layout.html"))
 	names, _ := fs.Glob(templateFS, "templates/*.html")
 	pages := map[string]*template.Template{}

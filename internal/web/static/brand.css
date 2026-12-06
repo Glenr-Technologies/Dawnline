@@ -52,3 +52,17 @@ form.inline { display: inline; }
   background: var(--bg); border: 1px solid var(--line); white-space: nowrap; }
 .badge.p1 { background: #ffebe9; border-color: #ffcecb; color: var(--danger); }
 .badge.p2 { background: #fff8c5; border-color: #f2e08f; color: var(--warn); }
+
+.spread { justify-content: space-between; align-items: center; }
+.filters { margin-bottom: 1rem; }
+.meta { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; color: var(--muted); }
+.layout { display: grid; grid-template-columns: 1fr; gap: 1.5rem; }
+.comment { background: #fff; border: 1px solid var(--line); border-radius: 8px; margin: 0 0 1rem; }
+.comment > header { padding: .5rem 1rem; border-bottom: 1px solid var(--line); background: var(--bg);
+  border-radius: 8px 8px 0 0; display: flex; gap: .5rem; align-items: center; }
+.comment .body { padding: .25rem 1rem; overflow-wrap: anywhere; }
+.comment > footer { padding: .25rem 1rem .75rem; }
+.comment.staff { border-left: 4px solid var(--brand); }
+.comment.internal { background: #fff8c5; border-color: #f2e08f; }
+.comment.internal > header { background: #fff1a8; }
+.body pre { background: var(--bg); padding: .5rem; overflow-x: auto; }

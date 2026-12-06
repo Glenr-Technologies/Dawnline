@@ -4,7 +4,9 @@
 package app
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
@@ -133,4 +135,37 @@ func (c *client) post(path string, form url.Values) *http.Response {
 	io.Copy(io.Discard, res.Body)
 	res.Body.Close()
 	return res
+}
+
+// api calls the REST API with the client's session and returns the status
+// and the decoded JSON body.
+func (c *client) api(method, path string, body any) (int, map[string]any) {
+	c.t.Helper()
+	var rd io.Reader
+	if body != nil {
+		b, _ := json.Marshal(body)
+		rd = bytes.NewReader(b)
+	}
+	req, _ := http.NewRequest(method, c.base+path, rd)
+	req.Header.Set("Content-Type", "application/json")
+	res, err := c.http.Do(req)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	var out map[string]any
+	json.NewDecoder(res.Body).Decode(&out)
+	return res.StatusCode, out
+}
+
+// createTicket files a ticket through the API and returns its reference.
+func (c *client) createTicket(title string) string {
+	c.t.Helper()
+	code, body := c.api("POST", "/api/v1/tickets", map[string]any{
+		"title": title, "description": "Details of " + title, "type": "incident", "priority": "P2",
+	})
+	if code != http.StatusCreated {
+		c.t.Fatalf("create ticket: %d %v", code, body)
+	}
+	return body["ref"].(string)
 }

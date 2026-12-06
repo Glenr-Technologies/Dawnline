@@ -1,0 +1,275 @@
+// Copyright 2026 The Dawnline Authors
+// SPDX-License-Identifier: Apache-2.0
+
+// Package api serves the REST API at /api/v1. It is described in
+// openapi.yaml and calls the same service layer as the UI.
+package api
+
+import (
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/glenr-technologies/dawnline/internal/auth"
+	"github.com/glenr-technologies/dawnline/internal/service"
+	"github.com/glenr-technologies/dawnline/internal/store"
+)
+
+//go:embed openapi.yaml
+var openapi []byte
+
+// API serves the REST endpoints.
+type API struct {
+	svc *service.Service
+	log *slog.Logger
+}
+
+// New returns an API.
+func New(svc *service.Service, log *slog.Logger) *API {
+	return &API{svc: svc, log: log}
+}
+
+// Register adds the API routes to mux.
+func (a *API) Register(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/v1/openapi.yaml", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/yaml")
+		w.Write(openapi)
+	})
+	mux.HandleFunc("GET /api/v1/orgs", a.authed(a.listOrgs))
+	mux.HandleFunc("GET /api/v1/tickets", a.authed(a.listTickets))
+	mux.HandleFunc("POST /api/v1/tickets", a.authed(a.createTicket))
+	mux.HandleFunc("GET /api/v1/tickets/{ref}", a.authed(a.getTicket))
+	mux.HandleFunc("POST /api/v1/tickets/{ref}/replies", a.authed(a.reply))
+	mux.HandleFunc("POST /api/v1/tickets/{ref}/reopen", a.authed(a.reopen))
+}
+
+type handler func(w http.ResponseWriter, r *http.Request, p store.Principal)
+
+// authed rejects calls without a valid session or token.
+func (a *API) authed(h handler) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		p, ok := auth.PrincipalFrom(r.Context())
+		if !ok {
+			w.Header().Set("WWW-Authenticate", `Bearer realm="api"`)
+			writeError(w, http.StatusUnauthorized, "Authentication required.")
+			return
+		}
+		h(w, r, p)
+	}
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(v)
+}
+
+func writeError(w http.ResponseWriter, status int, msg string) {
+	writeJSON(w, status, map[string]string{"error": msg})
+}
+
+// fail maps service errors to HTTP. Anything outside the caller's scope
+// is a 404, never a 403, so other orgs' tickets can't be probed.
+func (a *API) fail(w http.ResponseWriter, r *http.Request, err error) {
+	var inv *service.InvalidError
+	switch {
+	case errors.Is(err, service.ErrNotFound):
+		writeError(w, http.StatusNotFound, "Not found.")
+	case errors.Is(err, service.ErrForbidden):
+		writeError(w, http.StatusForbidden, "Not allowed.")
+	case errors.As(err, &inv):
+		writeError(w, http.StatusBadRequest, inv.Msg)
+	default:
+		a.log.Error("api request failed", "path", r.URL.Path, "err", err)
+		writeError(w, http.StatusInternalServerError, "Something went wrong.")
+	}
+}
+
+// decode reads a JSON body of at most 1 MB.
+func decode(w http.ResponseWriter, r *http.Request, v any) error {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		return &service.InvalidError{Msg: "Invalid JSON: " + err.Error()}
+	}
+	return nil
+}
+
+type orgJSON struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+type ticketJSON struct {
+	Ref         string     `json:"ref"`
+	Org         orgJSON    `json:"org"`
+	Title       string     `json:"title"`
+	Description string     `json:"description"`
+	Type        string     `json:"type"`
+	Priority    string     `json:"priority"`
+	Status      string     `json:"status"`
+	Source      string     `json:"source"`
+	Requester   string     `json:"requester"`
+	Assignee    string     `json:"assignee,omitempty"`
+	FollowUpOf  string     `json:"follow_up_of,omitempty"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
+	ResolvedAt  *time.Time `json:"resolved_at,omitempty"`
+	ClosedAt    *time.Time `json:"closed_at,omitempty"`
+	Comments    []comment  `json:"comments,omitempty"`
+}
+
+type comment struct {
+	ID         int64     `json:"id"`
+	Kind       string    `json:"kind"`
+	Body       string    `json:"body"`
+	Author     string    `json:"author"`
+	Staff      bool      `json:"staff"`
+	ReviewedBy string    `json:"reviewed_by,omitempty"`
+	CreatedAt  time.Time `json:"created_at"`
+}
+
+func (a *API) ticket(t store.Ticket) ticketJSON {
+	j := ticketJSON{
+		Ref: a.svc.Ref(t.Number), Org: orgJSON{t.OrgID, t.OrgName}, Title: t.Title,
+		Description: t.Description, Type: t.Type, Priority: t.Priority, Status: t.Status,
+		Source: t.Source, Requester: t.RequesterName, Assignee: t.AssigneeName,
+		CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, ResolvedAt: t.ResolvedAt, ClosedAt: t.ClosedAt,
+	}
+	if t.FollowUpOf != nil {
+		j.FollowUpOf = a.svc.Ref(*t.FollowUpOf)
+	}
+	return j
+}
+
+func toComment(c store.Comment) comment {
+	return comment{ID: c.ID, Kind: c.Kind, Body: c.Body, Author: c.AuthorName, Staff: c.AuthorStaff,
+		ReviewedBy: c.ReviewedBy, CreatedAt: c.CreatedAt}
+}
+
+func (a *API) listOrgs(w http.ResponseWriter, r *http.Request, p store.Principal) {
+	orgs, err := a.svc.ListOrgs(r.Context(), p)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	out := make([]orgJSON, len(orgs))
+	for i, o := range orgs {
+		out[i] = orgJSON{o.ID, o.Name}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"orgs": out})
+}
+
+func (a *API) listTickets(w http.ResponseWriter, r *http.Request, p store.Principal) {
+	q := r.URL.Query()
+	status := q.Get("status")
+	if status == "" {
+		status = "active"
+	}
+	statuses, ok := service.StatusGroups[status]
+	if !ok {
+		writeError(w, http.StatusBadRequest, "status must be active, resolved, closed or all.")
+		return
+	}
+	f := store.TicketFilter{Statuses: statuses, Query: q.Get("q"), Type: q.Get("type"), Priority: q.Get("priority")}
+	f.OrgID, _ = strconv.ParseInt(q.Get("org"), 10, 64)
+	f.Limit, _ = strconv.Atoi(q.Get("limit"))
+	tickets, err := a.svc.ListTickets(r.Context(), p, f)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	out := make([]ticketJSON, len(tickets))
+	for i, t := range tickets {
+		out[i] = a.ticket(t)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"tickets": out})
+}
+
+type newTicket struct {
+	Org         int64  `json:"org"`
+	Title       string `json:"title"`
+	Description string `json:"description"`
+	Type        string `json:"type"`
+	Priority    string `json:"priority"`
+	FollowUpOf  string `json:"follow_up_of"`
+}
+
+func (a *API) createTicket(w http.ResponseWriter, r *http.Request, p store.Principal) {
+	var in newTicket
+	if err := decode(w, r, &in); err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	ti := service.TicketInput{OrgID: in.Org, Title: in.Title, Description: in.Description,
+		Type: in.Type, Priority: in.Priority, Source: "api"}
+	if in.FollowUpOf != "" {
+		n, err := a.svc.ParseRef(in.FollowUpOf)
+		if err != nil {
+			a.fail(w, r, err)
+			return
+		}
+		ti.FollowUpOf = n
+	}
+	t, err := a.svc.CreateTicket(r.Context(), p, ti)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, a.ticket(t))
+}
+
+func (a *API) getTicket(w http.ResponseWriter, r *http.Request, p store.Principal) {
+	n, err := a.svc.ParseRef(r.PathValue("ref"))
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	v, err := a.svc.GetTicket(r.Context(), p, n)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	j := a.ticket(v.Ticket)
+	j.Comments = make([]comment, len(v.Comments))
+	for i, c := range v.Comments {
+		j.Comments[i] = toComment(c)
+	}
+	writeJSON(w, http.StatusOK, j)
+}
+
+func (a *API) reply(w http.ResponseWriter, r *http.Request, p store.Principal) {
+	var in struct {
+		Body string `json:"body"`
+	}
+	n, err := a.svc.ParseRef(r.PathValue("ref"))
+	if err == nil {
+		err = decode(w, r, &in)
+	}
+	var c store.Comment
+	if err == nil {
+		c, err = a.svc.Reply(r.Context(), p, n, in.Body)
+	}
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, toComment(c))
+}
+
+func (a *API) reopen(w http.ResponseWriter, r *http.Request, p store.Principal) {
+	n, err := a.svc.ParseRef(r.PathValue("ref"))
+	if err == nil {
+		err = a.svc.Reopen(r.Context(), p, n)
+	}
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

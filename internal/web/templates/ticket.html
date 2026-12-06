@@ -1,0 +1,46 @@
+{{/* Copyright 2026 The Dawnline Authors. SPDX-License-Identifier: Apache-2.0 */}}
+{{define "content"}}
+{{$t := .Data.Ticket}}
+<p><a href="/tickets">← Tickets</a></p>
+<h1>{{ref $t.Number}} · {{$t.Title}}</h1>
+<p class="meta">
+  <span class="badge {{lower $t.Priority}}">{{$t.Priority}}</span>
+  <span class="badge">{{status $t.Status}}</span>
+  <span class="badge">{{$t.Type}}</span>
+  {{$t.OrgName}} · opened by {{$t.RequesterName}} on {{date $t.CreatedAt}}
+  {{with $t.FollowUpOf}}· follows <a href="/tickets/{{ref .}}">{{ref .}}</a>{{end}}
+</p>
+
+<div class="layout">
+<section class="thread">
+  <article class="comment">
+    <header><strong>{{$t.RequesterName}}</strong> <span class="muted">{{date $t.CreatedAt}}</span></header>
+    <div class="body">{{markdown $t.Description}}</div>
+  </article>
+  {{range .Data.Comments}}
+  <article class="comment {{.Kind}} {{if .AuthorStaff}}staff{{end}}">
+    <header>
+      <strong>{{.AuthorName}}</strong>
+      {{if eq .Kind "internal"}}<span class="badge">Internal note</span>{{end}}
+      <span class="muted">{{date .CreatedAt}}</span>
+    </header>
+    <div class="body">{{markdown .Body}}</div>
+    {{with .ReviewedBy}}<footer class="muted">Prepared with AI assistance, reviewed by {{.}}</footer>{{end}}
+  </article>
+  {{end}}
+
+  {{if eq $t.Status "closed"}}
+  <p class="card">This ticket is closed. <a href="/tickets/new?follow_up={{$t.Number}}&org={{$t.OrgID}}">Open a follow-up ticket</a>.</p>
+  {{else}}
+  <form method="post" action="/tickets/{{ref $t.Number}}/replies" class="card">
+    <label>Reply <textarea name="body" required placeholder="Markdown works."></textarea></label>
+    <button>Send reply</button>
+  </form>
+  {{if eq $t.Status "resolved"}}
+  <form method="post" action="/tickets/{{ref $t.Number}}/reopen" class="inline"><button class="secondary">Reopen ticket</button></form>
+  {{end}}
+  {{end}}
+</section>
+{{block "sidebar" .}}{{end}}
+</div>
+{{end}}

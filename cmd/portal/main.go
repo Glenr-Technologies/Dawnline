@@ -60,6 +60,8 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	go a.RunJobs(ctx)
+
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
 		Handler:           a.Handler(),

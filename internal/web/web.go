@@ -76,6 +76,8 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /tickets/{ref}/reopen", s.signedIn(s.reopen))
 	mux.HandleFunc("POST /tickets/{ref}/update", s.signedIn(s.updateTicket))
 	mux.HandleFunc("POST /tickets/{ref}/notes", s.signedIn(s.addNote))
+	mux.HandleFunc("GET /announcements", s.signedIn(s.announcementsPage))
+	mux.HandleFunc("POST /announcements", s.signedIn(s.publishAnnouncement))
 	mux.HandleFunc("GET /admin/audit", s.signedIn(s.auditPage))
 
 	mux.HandleFunc("GET /admin/orgs", s.signedIn(s.orgsPage))
@@ -106,9 +108,9 @@ type page struct {
 	Brand config.Brand
 	User  store.User
 	P     store.Principal
-	Flash string
-	Error string
-	Data  any
+	Flash   string
+	Banners []store.Announcement
+	Data    any
 }
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name, title string, data any) {
@@ -119,6 +121,10 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name
 	pg := page{Title: title, Brand: s.cfg.Brand, Data: data, Flash: r.URL.Query().Get("flash")}
 	pg.User, _ = auth.UserFrom(r.Context())
 	pg.P, _ = auth.PrincipalFrom(r.Context())
+	if pg.P.UserID != 0 {
+		// A failed banner lookup should not break the page.
+		pg.Banners, _ = s.svc.Banners(r.Context(), pg.P)
+	}
 
 	tmpl := "layout"
 	if r.Header.Get("HX-Request") == "true" && t.Lookup("partial") != nil {

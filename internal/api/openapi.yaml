@@ -102,6 +102,18 @@ paths:
         "204": { description: Reopened }
         "400": { $ref: "#/components/responses/Invalid" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /announcements:
+    get:
+      summary: List announcements meant for the caller's orgs
+      responses:
+        "200":
+          description: Newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  announcements: { type: array, items: { $ref: "#/components/schemas/Announcement" } }
 components:
   securitySchemes:
     bearer:
@@ -184,4 +196,13 @@ components:
         author: { type: string }
         staff: { type: boolean }
         reviewed_by: { type: string, description: Set when the reply was an AI draft approved by this person. }
+        created_at: { type: string, format: date-time }
+    Announcement:
+      type: object
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        body: { type: string, description: Markdown }
+        kind: { type: string, enum: [info, maintenance, incident] }
+        banner_until: { type: string, format: date-time }
         created_at: { type: string, format: date-time }

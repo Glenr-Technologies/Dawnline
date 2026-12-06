@@ -110,3 +110,28 @@ func TestIsolationInternalNotes(t *testing.T) {
 		t.Errorf("customer posting a note: %d, want 403", res.StatusCode)
 	}
 }
+
+func TestIsolationAnnouncements(t *testing.T) {
+	f := newFixture(t)
+	res := f.sam.post("/announcements", url.Values{
+		"title": {"Acme maintenance window"}, "body": {"Tonight."}, "kind": {"maintenance"},
+		"orgs": {itoa(f.acme)}, "banner_hours": {"4"},
+	})
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("publish = %d", res.StatusCode)
+	}
+	if _, body := f.anna.get("/tickets"); !strings.Contains(body, "Acme maintenance window") {
+		t.Error("Acme member does not see the banner")
+	}
+	for _, path := range []string{"/tickets", "/announcements"} {
+		if _, body := f.gary.get(path); strings.Contains(body, "Acme maintenance") {
+			t.Errorf("Globex customer sees Acme's announcement on %s", path)
+		}
+	}
+	if _, js := f.grace.api("GET", "/api/v1/announcements", nil); len(js["announcements"].([]any)) != 0 {
+		t.Error("Globex customer gets Acme's announcement from the API")
+	}
+	if res := f.alice.post("/announcements", url.Values{"title": {"x"}, "body": {"y"}, "kind": {"info"}}); res.StatusCode != http.StatusForbidden {
+		t.Errorf("customer publish = %d, want 403", res.StatusCode)
+	}
+}

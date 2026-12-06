@@ -16,6 +16,7 @@
   {{if .P.UserID}}
   <nav>
     <a href="/tickets">Tickets</a>
+    <a href="/announcements">Announcements</a>
     {{block "nav" .}}{{end}}
     {{if .P.IsHumanAgent}}<a href="/admin/orgs">Orgs</a>{{end}}
     {{if .P.IsAdmin}}<a href="/admin/audit">Audit log</a>{{end}}
@@ -23,7 +24,9 @@
   </nav>
   {{end}}
 </header>
-{{block "banners" .}}{{end}}
+{{range .Banners}}
+<div class="banner {{.Kind}}" role="alert"><strong>{{.Title}}</strong> <a href="/announcements#a{{.ID}}">Details</a></div>
+{{end}}
 <main>
   {{with .Flash}}<p class="flash" role="status">{{.}}</p>{{end}}
   {{template "content" .}}

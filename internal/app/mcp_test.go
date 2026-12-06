@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -143,6 +144,48 @@ func TestPersonalTokens(t *testing.T) {
 	res = f.alice.post("/settings/tokens", url.Values{"name": {"x"}, "org": {itoa(f.globex)}, "days": {"30"}})
 	if res.StatusCode != http.StatusNotFound {
 		t.Errorf("token for another org: %d, want 404", res.StatusCode)
+	}
+}
+
+// The web UI needs a browser session. A staff member's token must not
+// reach it, or a script could approve AI drafts or manage the portal.
+func TestTokensCannotUseTheWebUI(t *testing.T) {
+	f := newFixture(t)
+	ref := f.alice.createTicket("Printer on fire")
+	code, draft := f.bot.api("POST", "/api/v1/tickets/"+ref+"/drafts", map[string]any{"body": "Turn it off and on."})
+	if code != http.StatusCreated {
+		t.Fatalf("propose draft: %d", code)
+	}
+	approve := fmt.Sprintf("/drafts/%v/approve", draft["id"])
+
+	noRedirects := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}}
+	for path, token := range map[string]string{
+		approve:         f.newToken(f.sam, f.acme),
+		"/admin/agents": f.newToken(f.ada, f.acme),
+	} {
+		form := url.Values{"body": {"Turn it off and on."}, "name": {"sneaky"}, "all_orgs": {"on"}}
+		req, _ := http.NewRequest("POST", f.srv.URL+path, strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("Authorization", "Bearer "+token)
+		res, err := noRedirects.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if loc := res.Header.Get("Location"); res.StatusCode != http.StatusFound || !strings.HasPrefix(loc, "/login") {
+			t.Errorf("POST %s with a token: %d to %q, want a redirect to sign in", path, res.StatusCode, loc)
+		}
+	}
+
+	pending, err := f.app.Service().PendingDrafts(t0(), f.sam.p)
+	if err != nil || len(pending) != 1 {
+		t.Errorf("pending drafts = %d, %v; the token approved a draft", len(pending), err)
+	}
+	agents, err := f.app.Service().ListServiceAccounts(t0(), f.ada.p)
+	if err != nil || len(agents) != 1 {
+		t.Errorf("service accounts = %d, %v; the token created one", len(agents), err)
 	}
 }
 

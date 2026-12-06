@@ -111,11 +111,14 @@ func (s *Server) Register(mux *http.ServeMux) {
 // handler is a UI handler for a signed-in caller.
 type handler func(w http.ResponseWriter, r *http.Request, p store.Principal)
 
-// signedIn sends visitors without a session to the login page.
+// signedIn sends visitors without a browser session to the login page.
+// API tokens don't count: humans approve AI drafts here, so a script
+// holding a token must not reach these pages.
 func (s *Server) signedIn(h handler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		p, ok := auth.PrincipalFrom(r.Context())
-		if !ok || p.UserID == 0 {
+		_, session := auth.UserFrom(r.Context())
+		if !ok || p.UserID == 0 || !session {
 			http.Redirect(w, r, "/login?next="+r.URL.RequestURI(), http.StatusFound)
 			return
 		}

@@ -84,3 +84,8 @@ label.check input { width: auto; margin: 0; }
 
 .secret { border-color: var(--warn); background: #fff8c5; }
 .secret pre { white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
+
+.comment.draft { border: 2px dashed var(--brand); }
+.comment.draft textarea { min-height: 10rem; }
+.triage { border-color: var(--brand); }
+.history { border-top: 1px solid var(--line); padding-top: .5rem; margin-top: .5rem; font-size: .9rem; }

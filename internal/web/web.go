@@ -49,6 +49,7 @@ func New(cfg *config.Config, svc *service.Service, a *auth.Auth, o *auth.OIDC, l
 		"lower":    strings.ToLower,
 		"deref":    func(p *int64) int64 { return *p },
 		"join":     strings.Join,
+		"dict":     dict,
 	})
 	return s
 }
@@ -77,6 +78,11 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /tickets/{ref}/reopen", s.signedIn(s.reopen))
 	mux.HandleFunc("POST /tickets/{ref}/update", s.signedIn(s.updateTicket))
 	mux.HandleFunc("POST /tickets/{ref}/notes", s.signedIn(s.addNote))
+	mux.HandleFunc("GET /drafts", s.signedIn(s.draftsPage))
+	mux.HandleFunc("POST /drafts/{id}/approve", s.signedIn(s.approveDraft))
+	mux.HandleFunc("POST /drafts/{id}/reject", s.signedIn(s.rejectDraft))
+	mux.HandleFunc("POST /triage/{id}/apply", s.signedIn(s.applyTriage))
+	mux.HandleFunc("POST /triage/{id}/dismiss", s.signedIn(s.dismissTriage))
 	mux.HandleFunc("GET /announcements", s.signedIn(s.announcementsPage))
 	mux.HandleFunc("POST /announcements", s.signedIn(s.publishAnnouncement))
 	mux.HandleFunc("GET /admin/agents", s.signedIn(s.agentsPage))
@@ -293,13 +299,22 @@ func (s *Server) removeMember(w http.ResponseWriter, r *http.Request, p store.Pr
 	back(w, r, "/admin/orgs/"+strconv.FormatInt(id, 10), "Member removed.")
 }
 
+// dict builds a map for passing several values to a sub-template.
+func dict(kv ...any) map[string]any {
+	m := make(map[string]any, len(kv)/2)
+	for i := 0; i+1 < len(kv); i += 2 {
+		m[kv[i].(string)] = kv[i+1]
+	}
+	return m
+}
+
 func parsePages(funcs template.FuncMap) map[string]*template.Template {
-	layout := template.Must(template.New("layout").Funcs(funcs).ParseFS(templateFS, "templates/layout.html"))
+	layout := template.Must(template.New("layout").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/draft.html"))
 	names, _ := fs.Glob(templateFS, "templates/*.html")
 	pages := map[string]*template.Template{}
 	for _, file := range names {
 		name := strings.TrimSuffix(strings.TrimPrefix(file, "templates/"), ".html")
-		if name == "layout" {
+		if name == "layout" || name == "draft" {
 			continue
 		}
 		pages[name] = template.Must(template.Must(layout.Clone()).ParseFS(templateFS, file))

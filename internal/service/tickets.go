@@ -287,50 +287,55 @@ func (s *Service) UpdateTicket(ctx context.Context, p store.Principal, number in
 		return invalid("Type must be question, incident or request.")
 	}
 	return s.store.Tx(ctx, p, func(tx *store.Tx) error {
-		t, err := tx.GetTicketByNumber(ctx, number)
-		if err != nil {
+		return s.updateTicket(ctx, tx, number, u)
+	})
+}
+
+// updateTicket applies u inside an existing transaction.
+func (s *Service) updateTicket(ctx context.Context, tx *store.Tx, number int64, u TicketUpdate) error {
+	t, err := tx.GetTicketByNumber(ctx, number)
+	if err != nil {
+		return err
+	}
+	if t.Status == "closed" {
+		return invalid("This ticket is closed and can't be changed.")
+	}
+
+	var c store.TicketChanges
+	changed := map[string]any{}
+	if u.Priority != "" && u.Priority != t.Priority {
+		c.Priority, changed["priority"] = &u.Priority, u.Priority
+	}
+	if u.Type != "" && u.Type != t.Type {
+		c.Type, changed["type"] = &u.Type, u.Type
+	}
+	if u.AssigneeID != nil && *u.AssigneeID != deref(t.AssigneeID) {
+		if *u.AssigneeID != 0 {
+			a, err := tx.GetUser(ctx, *u.AssigneeID)
+			if err != nil || (a.Role != store.RoleAgent && a.Role != store.RoleAdmin) {
+				return invalid("Tickets can only be assigned to support agents.")
+			}
+		}
+		c.AssigneeID, changed["assignee_id"] = u.AssigneeID, *u.AssigneeID
+	}
+	if len(changed) > 0 {
+		if err := tx.UpdateTicket(ctx, t.ID, c); err != nil {
 			return err
 		}
-		if t.Status == "closed" {
-			return invalid("This ticket is closed and can't be changed.")
+		if err := tx.Audit(ctx, "ticket.updated", &t.OrgID, &t.ID, changed); err != nil {
+			return err
 		}
-
-		var c store.TicketChanges
-		changed := map[string]any{}
-		if u.Priority != "" && u.Priority != t.Priority {
-			c.Priority, changed["priority"] = &u.Priority, u.Priority
+		if t, err = tx.GetTicket(ctx, t.ID); err != nil {
+			return err
 		}
-		if u.Type != "" && u.Type != t.Type {
-			c.Type, changed["type"] = &u.Type, u.Type
+		if err := s.emit(ctx, tx, "ticket.updated", t, map[string]any{"changed": keys(changed)}); err != nil {
+			return err
 		}
-		if u.AssigneeID != nil && *u.AssigneeID != deref(t.AssigneeID) {
-			if *u.AssigneeID != 0 {
-				a, err := tx.GetUser(ctx, *u.AssigneeID)
-				if err != nil || (a.Role != store.RoleAgent && a.Role != store.RoleAdmin) {
-					return invalid("Tickets can only be assigned to support agents.")
-				}
-			}
-			c.AssigneeID, changed["assignee_id"] = u.AssigneeID, *u.AssigneeID
-		}
-		if len(changed) > 0 {
-			if err := tx.UpdateTicket(ctx, t.ID, c); err != nil {
-				return err
-			}
-			if err := tx.Audit(ctx, "ticket.updated", &t.OrgID, &t.ID, changed); err != nil {
-				return err
-			}
-			if t, err = tx.GetTicket(ctx, t.ID); err != nil {
-				return err
-			}
-			if err := s.emit(ctx, tx, "ticket.updated", t, map[string]any{"changed": keys(changed)}); err != nil {
-				return err
-			}
-		}
-		if u.Status != "" && u.Status != t.Status {
-			return s.setStatus(ctx, tx, t, u.Status)
-		}
-		return nil
-	})
+	}
+	if u.Status != "" && u.Status != t.Status {
+		return s.setStatus(ctx, tx, t, u.Status)
+	}
+	return nil
 }
 
 // AddNote adds an internal note. Only staff may: human agents and AI agents.

@@ -52,6 +52,11 @@ func (a *API) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/tickets/{ref}/notes", a.authed(a.addNote))
 	mux.HandleFunc("GET /api/v1/orgs/{id}/history", a.authed(a.orgHistory))
 	mux.HandleFunc("GET /api/v1/events", a.authed(a.listEvents))
+	mux.HandleFunc("POST /api/v1/tickets/{ref}/drafts", a.authed(a.proposeDraft))
+	mux.HandleFunc("GET /api/v1/tickets/{ref}/drafts", a.authed(a.listDrafts))
+	mux.HandleFunc("POST /api/v1/tickets/{ref}/triage", a.authed(a.suggestTriage))
+	// There is deliberately no route to approve a draft. Approval happens
+	// only in the web UI, so a human always reads the text first.
 }
 
 type handler func(w http.ResponseWriter, r *http.Request, p store.Principal)

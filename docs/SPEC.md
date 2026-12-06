@@ -118,7 +118,7 @@ It does four things:
 - **Comment kinds:**
   - `public`: from a customer, or an approved agent reply.
   - `internal`: agents and AI agents only.
-  - `draft`: an AI proposal that is never visible to customers.
+- **Drafts** are AI proposals, kept in their own table, never visible to customers. An approved draft becomes a `public` comment that links back to it.
 - **Draft lifecycle:** proposed → approved (published as a new public comment, recording the approver and the diff between the original and published text) | rejected (with a reason, which sends a `draft.rejected` event back to the agent) | superseded.
 - **Auto-send:** the data model has a per-org, per-ticket-type policy. It stays off in v1, and nothing auto-sends.
 

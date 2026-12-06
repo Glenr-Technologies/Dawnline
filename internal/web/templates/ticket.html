@@ -29,6 +29,13 @@
   </article>
   {{end}}
 
+  {{if .P.IsHumanAgent}}
+  {{$back := printf "/tickets/%s" (ref $t.Number)}}
+  {{range .Data.Drafts}}
+    {{if eq .Status "proposed"}}{{template "draftcard" (dict "D" . "Back" $back)}}{{end}}
+  {{end}}
+  {{end}}
+
   {{if eq $t.Status "closed"}}
   <p class="card">This ticket is closed. <a href="/tickets/new?follow_up={{$t.Number}}&org={{$t.OrgID}}">Open a follow-up ticket</a>.</p>
   {{else}}
@@ -43,6 +50,17 @@
 </section>
 {{if .P.IsHumanAgent}}
 <aside class="sidebar">
+  {{range .Data.Triage}}
+  <div class="card triage">
+    <h2>Suggested triage</h2>
+    <p class="muted">From {{.AgentName}}</p>
+    {{with .Priority}}<p>Priority: <span class="badge {{lower .}}">{{.}}</span></p>{{end}}
+    {{with .Type}}<p>Type: {{.}}</p>{{end}}
+    {{with .Summary}}<div class="summary">{{markdown .}}</div>{{end}}
+    {{if or .Priority .Type}}<form method="post" action="/triage/{{.ID}}/apply" class="inline"><button>Apply</button></form>{{end}}
+    <form method="post" action="/triage/{{.ID}}/dismiss" class="inline"><button class="secondary">Dismiss</button></form>
+  </div>
+  {{end}}
   {{if ne $t.Status "closed"}}
   <form method="post" action="/tickets/{{ref $t.Number}}/update" class="card">
     <h2>Ticket</h2>
@@ -70,6 +88,18 @@
     <textarea name="body" required aria-label="Internal note"></textarea>
     <button class="secondary">Add note</button>
   </form>
+  {{with .Data.Drafts}}
+  <details class="card">
+    <summary>Draft history</summary>
+    {{range .}}
+    <div class="history">
+      <p><strong>{{.AgentName}}</strong> · {{.Status}} {{with .DecidedByName}}by {{.}}{{end}} <span class="muted">{{date .CreatedAt}}</span></p>
+      {{with .Reason}}<p class="muted">Reason: {{.}}</p>{{end}}
+      {{if .Edited}}<details><summary>Edited before sending. Original:</summary><div class="body">{{markdown .Body}}</div></details>{{end}}
+    </div>
+    {{end}}
+  </details>
+  {{end}}
 </aside>
 {{end}}
 </div>

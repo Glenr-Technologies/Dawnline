@@ -132,6 +132,7 @@ It does four things:
 - **Reference:** `{PREFIX}-{n}`, such as `ACME-42`. The prefix tells staff which org a ticket belongs to at a glance.
   - Each org has its own prefix: 2 to 10 capital letters or digits, starting with a letter, unique in the installation.
   - An admin sets it when creating the org. Left blank, and for orgs created from the IdP claim, it comes from the first word of the org name (`Acme Test` gives `ACME`, then `ACME2` if that is taken).
+  - Vulgar or hateful prefixes (a blocklist in `internal/store/badprefix.go`, including digit-for-letter spellings such as `N1GA`) are refused when typed and never generated; a name that would give one gets `ORG` instead.
   - An admin can change it until the org's first ticket. After that it is fixed, so references in emails, links and events keep working.
   - `n` counts up from 1 within each org, with no gaps. The counter is bumped in the same transaction as the insert, so concurrent tickets get distinct numbers and a rolled-back insert gives its number back.
   - References are not case-sensitive. Searching for a reference finds that ticket.

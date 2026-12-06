@@ -1,0 +1,254 @@
+// Copyright 2026 The Dawnline Authors
+// SPDX-License-Identifier: Apache-2.0
+
+// Package config reads the portal's settings from the environment.
+// It fails fast: a bad or missing value stops the app at start-up.
+package config
+
+import (
+	"errors"
+	"fmt"
+	"net/netip"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Config holds every setting the portal reads at start-up.
+type Config struct {
+	Env            string // "development" or "production"
+	DevMode        bool   // enables the dev login; never in production
+	Port           string
+	BaseURL        *url.URL
+	DatabaseURL    string
+	TrustedProxies []netip.Prefix
+
+	TicketPrefix  string
+	AutoCloseDays int
+	SessionMaxAge time.Duration
+
+	Brand     Brand
+	OIDC      OIDC
+	OrgSource string // "claim" or "manual"
+	SMTP      SMTP
+	Assistant Assistant
+
+	KnowledgeRefresh time.Duration
+}
+
+// Brand is the installation's look.
+type Brand struct {
+	Name    string
+	Color   string
+	LogoURL string
+}
+
+// OIDC describes the installation's identity provider and how to read its claims.
+type OIDC struct {
+	Issuer       string
+	ClientID     string
+	ClientSecret string
+	Scopes       []string
+
+	OrgClaim     string // claim holding org memberships
+	OrgIDField   string // field of each org entry holding its ID
+	OrgNameField string // field of each org entry holding its display name
+
+	RoleClaim   string   // claim holding groups or roles
+	AgentValues []string // values in RoleClaim that make a user an agent
+	AdminValues []string // values in RoleClaim that make a user an admin
+}
+
+// SMTP is the outgoing mail server. Mail is off when Host is empty.
+type SMTP struct {
+	Host     string
+	Port     int
+	Username string
+	Password string
+	From     string
+}
+
+// Enabled reports whether email notifications are configured.
+func (s SMTP) Enabled() bool { return s.Host != "" }
+
+// Assistant configures the optional built-in AI assistant.
+type Assistant struct {
+	Enabled  bool
+	Provider string // "openai" (any OpenAI-compatible API) or "anthropic"
+	BaseURL  string
+	APIKey   string
+	Model    string
+}
+
+// Production reports whether the app runs in production.
+func (c *Config) Production() bool { return c.Env == "production" }
+
+// Load reads the config through getenv, usually os.Getenv.
+func Load(getenv func(string) string) (*Config, error) {
+	r := reader{getenv: getenv}
+	c := &Config{
+		Env:           r.str("APP_ENV", "development"),
+		DevMode:       r.bool("DEV_MODE"),
+		Port:          r.str("PORT", "8080"),
+		DatabaseURL:   r.required("DATABASE_URL"),
+		TicketPrefix:  r.str("TICKET_PREFIX", "SUP"),
+		AutoCloseDays: r.int("AUTO_CLOSE_DAYS", 7),
+		SessionMaxAge: r.duration("SESSION_MAX_AGE", 8*time.Hour),
+		Brand: Brand{
+			Name:    r.str("BRAND_NAME", "Support"),
+			Color:   r.str("BRAND_COLOR", "#3b5bdb"),
+			LogoURL: r.str("BRAND_LOGO_URL", ""),
+		},
+		OIDC: OIDC{
+			Issuer:       r.str("OIDC_ISSUER", ""),
+			ClientID:     r.str("OIDC_CLIENT_ID", ""),
+			ClientSecret: r.str("OIDC_CLIENT_SECRET", ""),
+			Scopes:       r.list("OIDC_SCOPES", "openid,email,profile"),
+			OrgClaim:     r.str("OIDC_ORG_CLAIM", "orgs"),
+			OrgIDField:   r.str("OIDC_ORG_ID_FIELD", "id"),
+			OrgNameField: r.str("OIDC_ORG_NAME_FIELD", "name"),
+			RoleClaim:    r.str("OIDC_ROLE_CLAIM", "groups"),
+			AgentValues:  r.list("OIDC_AGENT_VALUES", "support-agents"),
+			AdminValues:  r.list("OIDC_ADMIN_VALUES", "support-admins"),
+		},
+		OrgSource: r.str("ORG_SOURCE", "claim"),
+		SMTP: SMTP{
+			Host:     r.str("SMTP_HOST", ""),
+			Port:     r.int("SMTP_PORT", 587),
+			Username: r.str("SMTP_USERNAME", ""),
+			Password: r.str("SMTP_PASSWORD", ""),
+			From:     r.str("SMTP_FROM", ""),
+		},
+		Assistant: Assistant{
+			Enabled:  r.bool("ASSISTANT_ENABLED"),
+			Provider: r.str("LLM_PROVIDER", ""),
+			BaseURL:  r.str("LLM_BASE_URL", ""),
+			APIKey:   r.str("LLM_API_KEY", ""),
+			Model:    r.str("LLM_MODEL", ""),
+		},
+		KnowledgeRefresh: r.duration("KNOWLEDGE_REFRESH_INTERVAL", 24*time.Hour),
+	}
+
+	if raw := r.required("BASE_URL"); raw != "" {
+		u, err := url.Parse(strings.TrimRight(raw, "/"))
+		if err != nil || u.Scheme == "" || u.Host == "" {
+			r.fail("BASE_URL must be an absolute URL such as https://support.example.com")
+		}
+		c.BaseURL = u
+	}
+	for _, s := range r.list("TRUSTED_PROXIES", "") {
+		p, err := netip.ParsePrefix(s)
+		if err != nil {
+			r.fail("TRUSTED_PROXIES: %q is not a CIDR such as 10.0.0.0/8", s)
+			continue
+		}
+		c.TrustedProxies = append(c.TrustedProxies, p)
+	}
+
+	c.validate(&r)
+	return c, errors.Join(r.errs...)
+}
+
+func (c *Config) validate(r *reader) {
+	if c.Env != "development" && c.Env != "production" {
+		r.fail("APP_ENV must be development or production")
+	}
+	if c.Production() && c.DevMode {
+		r.fail("DEV_MODE=true is not allowed when APP_ENV=production")
+	}
+	if !c.DevMode && (c.OIDC.Issuer == "" || c.OIDC.ClientID == "") {
+		r.fail("OIDC_ISSUER and OIDC_CLIENT_ID are required unless DEV_MODE=true")
+	}
+	if c.OrgSource != "claim" && c.OrgSource != "manual" {
+		r.fail("ORG_SOURCE must be claim or manual")
+	}
+	if c.AutoCloseDays < 1 {
+		r.fail("AUTO_CLOSE_DAYS must be at least 1")
+	}
+	if c.SMTP.Enabled() && c.SMTP.From == "" {
+		r.fail("SMTP_FROM is required when SMTP_HOST is set")
+	}
+	if a := c.Assistant; a.Enabled {
+		if a.Provider != "openai" && a.Provider != "anthropic" {
+			r.fail("LLM_PROVIDER must be openai or anthropic when ASSISTANT_ENABLED=true")
+		}
+		if a.Model == "" {
+			r.fail("LLM_MODEL is required when ASSISTANT_ENABLED=true")
+		}
+		if a.Provider == "openai" && a.BaseURL == "" {
+			r.fail("LLM_BASE_URL is required for the openai provider")
+		}
+		if a.Provider == "anthropic" && a.APIKey == "" {
+			r.fail("LLM_API_KEY is required for the anthropic provider")
+		}
+	}
+}
+
+// reader collects every config error so the user sees them all at once.
+type reader struct {
+	getenv func(string) string
+	errs   []error
+}
+
+func (r *reader) fail(format string, args ...any) {
+	r.errs = append(r.errs, fmt.Errorf(format, args...))
+}
+
+func (r *reader) str(key, def string) string {
+	if v := strings.TrimSpace(r.getenv(key)); v != "" {
+		return v
+	}
+	return def
+}
+
+func (r *reader) required(key string) string {
+	v := r.str(key, "")
+	if v == "" {
+		r.fail("%s is required", key)
+	}
+	return v
+}
+
+func (r *reader) bool(key string) bool {
+	v := r.str(key, "false")
+	b, err := strconv.ParseBool(v)
+	if err != nil {
+		r.fail("%s must be true or false", key)
+	}
+	return b
+}
+
+func (r *reader) int(key string, def int) int {
+	v := r.str(key, "")
+	if v == "" {
+		return def
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil {
+		r.fail("%s must be a whole number", key)
+	}
+	return n
+}
+
+func (r *reader) duration(key string, def time.Duration) time.Duration {
+	v := r.str(key, "")
+	if v == "" {
+		return def
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil || d <= 0 {
+		r.fail("%s must be a positive duration such as 8h", key)
+	}
+	return d
+}
+
+func (r *reader) list(key, def string) []string {
+	var out []string
+	for _, s := range strings.Split(r.str(key, def), ",") {
+		if s = strings.TrimSpace(s); s != "" {
+			out = append(out, s)
+		}
+	}
+	return out
+}

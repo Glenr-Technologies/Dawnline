@@ -1,0 +1,92 @@
+// Copyright 2026 The Dawnline Authors
+// SPDX-License-Identifier: Apache-2.0
+
+package config
+
+import (
+	"strings"
+	"testing"
+	"time"
+)
+
+func env(m map[string]string) func(string) string {
+	return func(k string) string { return m[k] }
+}
+
+func base() map[string]string {
+	return map[string]string{
+		"DATABASE_URL":   "postgres://localhost/portal",
+		"BASE_URL":       "https://support.example.com/",
+		"OIDC_ISSUER":    "https://id.example.com",
+		"OIDC_CLIENT_ID": "portal",
+	}
+}
+
+func TestLoadDefaults(t *testing.T) {
+	c, err := Load(env(base()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Port != "8080" || c.TicketPrefix != "SUP" || c.AutoCloseDays != 7 {
+		t.Errorf("unexpected defaults: %+v", c)
+	}
+	if c.SessionMaxAge != 8*time.Hour {
+		t.Errorf("session max age = %v", c.SessionMaxAge)
+	}
+	if got := c.BaseURL.String(); got != "https://support.example.com" {
+		t.Errorf("base URL = %q, want trailing slash trimmed", got)
+	}
+	if c.SMTP.Enabled() || c.Assistant.Enabled {
+		t.Error("mail and assistant must be off by default")
+	}
+}
+
+func TestLoadRejectsBadConfig(t *testing.T) {
+	tests := []struct {
+		name string
+		set  map[string]string
+		want string
+	}{
+		{"dev mode in production", map[string]string{"APP_ENV": "production", "DEV_MODE": "true"}, "DEV_MODE"},
+		{"missing database", map[string]string{"DATABASE_URL": ""}, "DATABASE_URL"},
+		{"relative base URL", map[string]string{"BASE_URL": "support"}, "BASE_URL"},
+		{"bad proxy", map[string]string{"TRUSTED_PROXIES": "10.0.0.1"}, "TRUSTED_PROXIES"},
+		{"no OIDC", map[string]string{"OIDC_ISSUER": ""}, "OIDC_ISSUER"},
+		{"bad org source", map[string]string{"ORG_SOURCE": "scim"}, "ORG_SOURCE"},
+		{"smtp without from", map[string]string{"SMTP_HOST": "mail.example.com"}, "SMTP_FROM"},
+		{"assistant without provider", map[string]string{"ASSISTANT_ENABLED": "true"}, "LLM_PROVIDER"},
+		{"bad duration", map[string]string{"SESSION_MAX_AGE": "soon"}, "SESSION_MAX_AGE"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := base()
+			for k, v := range tt.set {
+				m[k] = v
+			}
+			_, err := Load(env(m))
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("err = %v, want mention of %s", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestDevModeNeedsNoOIDC(t *testing.T) {
+	m := base()
+	m["OIDC_ISSUER"], m["OIDC_CLIENT_ID"], m["DEV_MODE"] = "", "", "true"
+	if _, err := Load(env(m)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTrustedProxies(t *testing.T) {
+	m := base()
+	m["TRUSTED_PROXIES"] = "10.0.0.0/8, 192.168.1.0/24"
+	c, err := Load(env(m))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c.TrustedProxies) != 2 {
+		t.Fatalf("got %v", c.TrustedProxies)
+	}
+}

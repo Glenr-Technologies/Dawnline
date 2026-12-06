@@ -1,0 +1,5 @@
+/portal
+/bin/
+*.test
+*.out
+.env

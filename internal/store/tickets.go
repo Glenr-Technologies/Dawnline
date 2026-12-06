@@ -242,17 +242,17 @@ func (t *Tx) CloseResolvedBefore(ctx context.Context, cutoff time.Time) ([]Ticke
 
 // Comment is a public reply or an internal note on a ticket.
 type Comment struct {
-	ID           int64
-	TicketID     int64
-	OrgID        int64
-	Kind         string // "public" or "internal"
-	Body         string
-	UserID       *int64
-	AgentID      *int64
-	AuthorName   string
-	AuthorStaff  bool // written by support staff or an AI agent
-	ReviewedBy   string
-	CreatedAt    time.Time
+	ID          int64
+	TicketID    int64
+	OrgID       int64
+	Kind        string // "public" or "internal"
+	Body        string
+	UserID      *int64
+	AgentID     *int64
+	AuthorName  string
+	AuthorStaff bool // written by support staff or an AI agent
+	ReviewedBy  string
+	CreatedAt   time.Time
 }
 
 // NewComment is the input for AddComment.

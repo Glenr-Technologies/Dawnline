@@ -30,6 +30,7 @@ To sign in through a real identity provider instead, see
 
    Row-level security backs up the org isolation in the code. A superuser
    skips it, so with `APP_ENV=production` the portal refuses to start as one.
+   More in [OPERATIONS.md](OPERATIONS.md#the-database-role).
 
 2. **An OIDC client** in your identity provider. The redirect URI is
    `<BASE_URL>/auth/callback`. See [IDP-SETUP.md](IDP-SETUP.md).
@@ -67,18 +68,17 @@ A Score file for Score-based platforms is in `deploy/score/score.yaml`.
    land in their orgs at first sign-in. With `ORG_SOURCE=manual`, create orgs
    and add members under Orgs.
 3. Optional: add AI agents (service accounts), webhooks, knowledge sources,
-   SMTP and the built-in assistant.
+   SMTP and the built-in assistant. The [admin guide](guides/admins.md)
+   walks through each.
 
-## Backups
+## Backups and upgrades
 
-Everything lives in Postgres: tickets, comments, drafts, the audit log and
-settings. Back up the database and test a restore before real customers
-use the portal.
+Everything lives in Postgres. Back it up, and test a restore before real
+customers use the portal. To upgrade, change the image tag and restart; the
+portal migrates at start and migrations don't roll back.
 
-## Upgrading
-
-Pull the new image and restart. The portal applies new migrations when it
-starts. Read the release notes first: migrations do not roll back.
+[OPERATIONS.md](OPERATIONS.md) has the details, including why `pg_dump` must
+run as a superuser.
 
 ## Building from source
 

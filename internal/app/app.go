@@ -16,6 +16,7 @@ import (
 	"github.com/glenr-technologies/dawnline/internal/auth"
 	"github.com/glenr-technologies/dawnline/internal/config"
 	"github.com/glenr-technologies/dawnline/internal/events"
+	"github.com/glenr-technologies/dawnline/internal/mail"
 	"github.com/glenr-technologies/dawnline/internal/mcp"
 	"github.com/glenr-technologies/dawnline/internal/service"
 	"github.com/glenr-technologies/dawnline/internal/store"
@@ -34,6 +35,7 @@ type App struct {
 	dispatcher *events.Dispatcher
 	mcp        *mcp.Server
 	assistant  *assistant.Assistant // nil when off
+	mailer     *mail.Notifier       // nil without SMTP
 
 	// refresh asks the knowledge job to fetch now.
 	refresh chan struct{}
@@ -58,6 +60,13 @@ func New(ctx context.Context, cfg *config.Config, st *store.Store, log *slog.Log
 			return nil, err
 		}
 		a.assistant = assistant.New(a.svc, llm)
+	}
+
+	if cfg.SMTP.Enabled() {
+		a.mailer = &mail.Notifier{
+			Store: st, BaseURL: cfg.BaseURL.String(), Brand: cfg.Brand.Name, Ref: a.svc.Ref,
+			Sender: &mail.SMTP{Cfg: cfg.SMTP, FromName: cfg.Brand.Name},
+		}
 	}
 
 	var oidc *auth.OIDC

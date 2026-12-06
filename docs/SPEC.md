@@ -42,6 +42,9 @@ It does four things:
 - **C6.** Create, list and revoke personal API tokens scoped to one org.
 - **C7.** Connect an AI tool through MCP and create or read tickets from it.
 - **C8.** Get an email on agent replies and status changes, if SMTP is set.
+  - Status emails go out for resolved and closed. Other status changes follow a reply, which already sends one.
+  - Each email goes to one person. Someone who leaves an org gets no more mail about its tickets.
+  - A new AI draft emails the ticket's assignee. An unassigned draft waits on the Drafts page.
 
 ### Human agent
 - **H1.** Work a queue across all orgs: unassigned first, then by priority, then by age. Filters and search.

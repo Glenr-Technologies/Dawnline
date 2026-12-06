@@ -21,6 +21,9 @@ func (a *App) RunJobs(ctx context.Context) {
 	if a.assistant != nil {
 		go a.assistant.Run(ctx, 10*time.Second)
 	}
+	if a.mailer != nil {
+		go a.mailer.Run(ctx, 5*time.Second, a.log)
+	}
 	<-ctx.Done()
 }
 

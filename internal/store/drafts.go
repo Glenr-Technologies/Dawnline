@@ -14,7 +14,7 @@ import (
 type Draft struct {
 	ID            int64
 	TicketID      int64
-	TicketNumber  int64
+	TicketRef     string
 	TicketTitle   string
 	OrgID         int64
 	OrgName       string
@@ -34,7 +34,7 @@ type Draft struct {
 func (d Draft) Edited() bool { return d.Status == "approved" && d.PublishedBody != d.Body }
 
 const draftSelect = `
-	SELECT d.id, d.ticket_id, t.number, t.title, d.org_id, o.name, d.body, d.status, d.proposed_by, sa.name,
+	SELECT d.id, d.ticket_id, o.ticket_prefix || '-' || t.number, t.title, d.org_id, o.name, d.body, d.status, d.proposed_by, sa.name,
 		coalesce(nullif(u.name, ''), u.email, ''), d.decided_at, coalesce(d.reason, ''),
 		coalesce(d.published_body, ''), d.comment_id, d.created_at
 	FROM drafts d
@@ -45,7 +45,7 @@ const draftSelect = `
 
 func scanDraft(row pgx.Row) (Draft, error) {
 	var d Draft
-	err := row.Scan(&d.ID, &d.TicketID, &d.TicketNumber, &d.TicketTitle, &d.OrgID, &d.OrgName, &d.Body,
+	err := row.Scan(&d.ID, &d.TicketID, &d.TicketRef, &d.TicketTitle, &d.OrgID, &d.OrgName, &d.Body,
 		&d.Status, &d.ProposedBy, &d.AgentName, &d.DecidedByName, &d.DecidedAt, &d.Reason,
 		&d.PublishedBody, &d.CommentID, &d.CreatedAt)
 	return d, notFound(err)

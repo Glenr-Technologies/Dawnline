@@ -94,11 +94,23 @@ func TestSecurityHeaders(t *testing.T) {
 
 func TestAdminManagesOrgs(t *testing.T) {
 	f := newFixture(t)
-	res := f.ada.post("/admin/orgs", url.Values{"name": {"Initech Test"}})
+	res := f.ada.post("/admin/orgs", url.Values{"name": {"Initech Test"}, "prefix": {"ini"}})
 	if res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("create org = %d", res.StatusCode)
 	}
 	loc := strings.Split(res.Header.Get("Location"), "?")[0]
+	if _, body := f.ada.get("/admin/orgs"); !strings.Contains(body, "<code>INI</code>") {
+		t.Error("prefix not listed")
+	}
+	if res := f.ada.post(loc+"/prefix", url.Values{"prefix": {"ACME"}}); res.StatusCode != http.StatusBadRequest {
+		t.Errorf("taken prefix = %d, want 400", res.StatusCode)
+	}
+	if res := f.ada.post(loc+"/prefix", url.Values{"prefix": {"INTC"}}); res.StatusCode != http.StatusSeeOther {
+		t.Errorf("change prefix = %d", res.StatusCode)
+	}
+	if res := f.sam.post(loc+"/prefix", url.Values{"prefix": {"SAM"}}); res.StatusCode != http.StatusForbidden {
+		t.Errorf("agent change prefix = %d, want 403", res.StatusCode)
+	}
 	res = f.ada.post(loc+"/members", url.Values{"email": {"ivy@example.com"}})
 	if res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("add member = %d", res.StatusCode)
@@ -125,7 +137,7 @@ func TestAdminManagesOrgs(t *testing.T) {
 		}
 		return err
 	})
-	if n != 2 {
-		t.Errorf("audit has %d org entries, want 2", n)
+	if n != 3 {
+		t.Errorf("audit has %d org entries, want 3", n)
 	}
 }

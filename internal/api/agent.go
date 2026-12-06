@@ -17,13 +17,11 @@ func (a *API) addNote(w http.ResponseWriter, r *http.Request, p store.Principal)
 	var in struct {
 		Body string `json:"body"`
 	}
-	n, err := a.svc.ParseRef(r.PathValue("ref"))
-	if err == nil {
-		err = decode(w, r, &in)
-	}
+	ref := r.PathValue("ref")
+	err := decode(w, r, &in)
 	var c store.Comment
 	if err == nil {
-		c, err = a.svc.AddNote(r.Context(), p, n, in.Body)
+		c, err = a.svc.AddNote(r.Context(), p, ref, in.Body)
 	}
 	if err != nil {
 		a.fail(w, r, err)
@@ -41,7 +39,7 @@ func (a *API) orgHistory(w http.ResponseWriter, r *http.Request, p store.Princip
 	}
 	out := make([]Ticket, len(tickets))
 	for i, t := range tickets {
-		out[i] = TicketView(a.svc, t)
+		out[i] = TicketView(t)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"tickets": out})
 }
@@ -78,9 +76,9 @@ type Draft struct {
 }
 
 // DraftView is how a draft looks to staff API and MCP callers.
-func DraftView(svc *service.Service, d store.Draft) Draft {
+func DraftView(d store.Draft) Draft {
 	return Draft{
-		ID: d.ID, Ticket: svc.Ref(d.TicketNumber), Body: d.Body, Status: d.Status, Agent: d.AgentName,
+		ID: d.ID, Ticket: d.TicketRef, Body: d.Body, Status: d.Status, Agent: d.AgentName,
 		DecidedBy: d.DecidedByName, DecidedAt: d.DecidedAt, Reason: d.Reason, PublishedBody: d.PublishedBody,
 		CreatedAt: d.CreatedAt,
 	}
@@ -90,34 +88,28 @@ func (a *API) proposeDraft(w http.ResponseWriter, r *http.Request, p store.Princ
 	var in struct {
 		Body string `json:"body"`
 	}
-	n, err := a.svc.ParseRef(r.PathValue("ref"))
-	if err == nil {
-		err = decode(w, r, &in)
-	}
+	ref := r.PathValue("ref")
+	err := decode(w, r, &in)
 	var d store.Draft
 	if err == nil {
-		d, err = a.svc.ProposeDraft(r.Context(), p, n, in.Body)
+		d, err = a.svc.ProposeDraft(r.Context(), p, ref, in.Body)
 	}
 	if err != nil {
 		a.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, DraftView(a.svc, d))
+	writeJSON(w, http.StatusCreated, DraftView(d))
 }
 
 func (a *API) listDrafts(w http.ResponseWriter, r *http.Request, p store.Principal) {
-	n, err := a.svc.ParseRef(r.PathValue("ref"))
-	var drafts []store.Draft
-	if err == nil {
-		drafts, err = a.svc.TicketDrafts(r.Context(), p, n)
-	}
+	drafts, err := a.svc.TicketDrafts(r.Context(), p, r.PathValue("ref"))
 	if err != nil {
 		a.fail(w, r, err)
 		return
 	}
 	out := make([]Draft, len(drafts))
 	for i, d := range drafts {
-		out[i] = DraftView(a.svc, d)
+		out[i] = DraftView(d)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"drafts": out})
 }
@@ -128,13 +120,11 @@ func (a *API) suggestTriage(w http.ResponseWriter, r *http.Request, p store.Prin
 		Type     string `json:"type"`
 		Summary  string `json:"summary"`
 	}
-	n, err := a.svc.ParseRef(r.PathValue("ref"))
-	if err == nil {
-		err = decode(w, r, &in)
-	}
+	ref := r.PathValue("ref")
+	err := decode(w, r, &in)
 	var tr store.Triage
 	if err == nil {
-		tr, err = a.svc.SuggestTriage(r.Context(), p, n, service.TriageInput{Priority: in.Priority, Type: in.Type, Summary: in.Summary})
+		tr, err = a.svc.SuggestTriage(r.Context(), p, ref, service.TriageInput{Priority: in.Priority, Type: in.Type, Summary: in.Summary})
 	}
 	if err != nil {
 		a.fail(w, r, err)

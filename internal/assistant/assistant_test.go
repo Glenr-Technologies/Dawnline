@@ -39,7 +39,7 @@ func (f *fakeLLM) Complete(ctx context.Context, system, user string) (string, er
 
 func setup(t *testing.T) (*service.Service, testdb.Seed, *Assistant, *fakeLLM) {
 	st, seed := testdb.Seeded(t)
-	svc := service.New(st, "SUP")
+	svc := service.New(st)
 	llm := &fakeLLM{}
 	a := New(svc, llm)
 	// The first run sets the cursor, so only later events are handled.
@@ -76,7 +76,7 @@ func TestAnswersQuestionsWithSources(t *testing.T) {
 	if err := a.RunOnce(ctx); err != nil {
 		t.Fatal(err)
 	}
-	drafts, _ := svc.TicketDrafts(ctx, seed.Sam, tk.Number)
+	drafts, _ := svc.TicketDrafts(ctx, seed.Sam, tk.Ref)
 	if len(drafts) != 1 {
 		t.Fatalf("drafts = %+v", drafts)
 	}
@@ -97,7 +97,7 @@ func TestAnswersQuestionsWithSources(t *testing.T) {
 		}
 	}
 	// The customer sees nothing until a human approves.
-	if v, _ := svc.GetTicket(ctx, seed.Alice, tk.Number); len(v.Comments) != 0 {
+	if v, _ := svc.GetTicket(ctx, seed.Alice, tk.Ref); len(v.Comments) != 0 {
 		t.Error("the customer sees assistant output")
 	}
 }
@@ -111,7 +111,7 @@ func TestNoSourcesMeansNoDraft(t *testing.T) {
 	if len(llm.prompts) != 0 {
 		t.Error("the model was asked without sources")
 	}
-	v, _ := svc.GetTicket(ctx, seed.Sam, tk.Number)
+	v, _ := svc.GetTicket(ctx, seed.Sam, tk.Ref)
 	if len(v.Comments) != 1 || v.Comments[0].Kind != "internal" {
 		t.Errorf("want one internal note, got %+v", v.Comments)
 	}
@@ -123,11 +123,11 @@ func TestSummarisesIncidents(t *testing.T) {
 	if err := a.RunOnce(ctx); err != nil {
 		t.Fatal(err)
 	}
-	v, _ := svc.GetTicket(ctx, seed.Sam, tk.Number)
+	v, _ := svc.GetTicket(ctx, seed.Sam, tk.Ref)
 	if len(v.Comments) != 1 || v.Comments[0].Kind != "internal" || strings.Contains(v.Comments[0].Body, "PRIORITY") {
 		t.Fatalf("comments = %+v", v.Comments)
 	}
-	tr, _ := svc.PendingTriage(ctx, seed.Sam, tk.Number)
+	tr, _ := svc.PendingTriage(ctx, seed.Sam, tk.Ref)
 	if len(tr) != 1 || tr[0].Priority != "P1" || tr[0].Summary != "Nobody can sign in." {
 		t.Errorf("triage = %+v", tr)
 	}
@@ -136,7 +136,7 @@ func TestSummarisesIncidents(t *testing.T) {
 func TestDraftsLibraryEntryOnResolve(t *testing.T) {
 	svc, seed, a, _ := setup(t)
 	tk := create(t, svc, seed.Alice, "request", "Key rotation", "Our key stopped working.")
-	if err := svc.UpdateTicket(ctx, seed.Sam, tk.Number, service.TicketUpdate{Status: "resolved"}); err != nil {
+	if err := svc.UpdateTicket(ctx, seed.Sam, tk.Ref, service.TicketUpdate{Status: "resolved"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.RunOnce(ctx); err != nil {

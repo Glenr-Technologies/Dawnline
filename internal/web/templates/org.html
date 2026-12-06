@@ -2,6 +2,15 @@
 {{define "content"}}
 <p><a href="/admin/orgs">← Orgs</a></p>
 <h1>{{.Data.Org.Name}}</h1>
+{{if and .P.IsAdmin (eq .Data.Org.TicketCount 0)}}
+<form method="post" action="/admin/orgs/{{.Data.Org.ID}}/prefix" class="card row">
+  <label>Ticket prefix <input name="prefix" value="{{.Data.Org.TicketPrefix}}" required maxlength="10" pattern="[A-Za-z][A-Za-z0-9]{1,9}" title="2 to 10 letters or digits, starting with a letter"></label>
+  <button>Save</button>
+  <span class="muted">Tickets will be {{.Data.Org.TicketPrefix}}-1, {{.Data.Org.TicketPrefix}}-2 and so on. The prefix is fixed once the first ticket is opened.</span>
+</form>
+{{else}}
+<p class="muted">Tickets are numbered {{.Data.Org.TicketPrefix}}-1, {{.Data.Org.TicketPrefix}}-2 and so on. {{.Data.Org.TicketCount}} opened so far.</p>
+{{end}}
 <h2>Members</h2>
 <table>
   <thead><tr><th>Name</th><th>Email</th><th>Last sign-in</th><th></th></tr></thead>

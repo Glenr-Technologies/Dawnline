@@ -42,9 +42,9 @@ func (o *outbox) to(email string) []Message {
 
 func setup(t *testing.T) (*service.Service, testdb.Seed, *Notifier, *outbox) {
 	st, seed := testdb.Seeded(t)
-	svc := service.New(st, "SUP")
+	svc := service.New(st)
 	box := &outbox{}
-	n := &Notifier{Store: st, Sender: box, BaseURL: "https://support.example.com", Brand: "Support", Ref: svc.Ref}
+	n := &Notifier{Store: st, Sender: box, BaseURL: "https://support.example.com", Brand: "Support"}
 	if err := n.RunOnce(ctx); err != nil { // sets the cursor
 		t.Fatal(err)
 	}
@@ -74,10 +74,10 @@ func TestRepliesAndStatusGoToTheRequesterOnly(t *testing.T) {
 	tk := ticket(t, svc, seed.Alice)
 
 	// The customer's own reply and an internal note send nothing.
-	if _, err := svc.Reply(ctx, seed.Alice, tk.Number, "More detail."); err != nil {
+	if _, err := svc.Reply(ctx, seed.Alice, tk.Ref, "More detail."); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.AddNote(ctx, seed.Sam, tk.Number, "INTERNAL-ONLY guess"); err != nil {
+	if _, err := svc.AddNote(ctx, seed.Sam, tk.Ref, "INTERNAL-ONLY guess"); err != nil {
 		t.Fatal(err)
 	}
 	run(t, n)
@@ -85,10 +85,10 @@ func TestRepliesAndStatusGoToTheRequesterOnly(t *testing.T) {
 		t.Fatalf("sent %+v", box.sent)
 	}
 
-	if _, err := svc.Reply(ctx, seed.Sam, tk.Number, "We are on it."); err != nil {
+	if _, err := svc.Reply(ctx, seed.Sam, tk.Ref, "We are on it."); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.UpdateTicket(ctx, seed.Sam, tk.Number, service.TicketUpdate{Status: "resolved"}); err != nil {
+	if err := svc.UpdateTicket(ctx, seed.Sam, tk.Ref, service.TicketUpdate{Status: "resolved"}); err != nil {
 		t.Fatal(err)
 	}
 	run(t, n)
@@ -96,8 +96,8 @@ func TestRepliesAndStatusGoToTheRequesterOnly(t *testing.T) {
 		t.Fatalf("sent %+v", box.sent)
 	}
 	reply := box.sent[0]
-	if reply.Subject != "[SUP-1] New reply: Checkout fails" || !strings.Contains(reply.Body, "We are on it.") ||
-		!strings.Contains(reply.Body, "https://support.example.com/tickets/SUP-1") {
+	if reply.Subject != "[ACME-1] New reply: Checkout fails" || !strings.Contains(reply.Body, "We are on it.") ||
+		!strings.Contains(reply.Body, "https://support.example.com/tickets/ACME-1") {
 		t.Errorf("reply mail = %+v", reply)
 	}
 	if !strings.Contains(box.sent[1].Subject, "Ticket resolved") {
@@ -116,7 +116,7 @@ func TestNoMailAfterLeavingTheOrg(t *testing.T) {
 	if err := svc.RemoveMember(ctx, seed.Ada, seed.Acme, seed.Alice.UserID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.Reply(ctx, seed.Sam, tk.Number, "Hello?"); err != nil {
+	if _, err := svc.Reply(ctx, seed.Sam, tk.Ref, "Hello?"); err != nil {
 		t.Fatal(err)
 	}
 	run(t, n)
@@ -135,7 +135,7 @@ func TestDraftsNotifyTheAssigneeNotTheCustomer(t *testing.T) {
 	bot := sa.Principal()
 
 	// Unassigned: nobody is mailed; the draft waits on the Drafts page.
-	if _, err := svc.ProposeDraft(ctx, bot, tk.Number, "DRAFT-TEXT one"); err != nil {
+	if _, err := svc.ProposeDraft(ctx, bot, tk.Ref, "DRAFT-TEXT one"); err != nil {
 		t.Fatal(err)
 	}
 	run(t, n)
@@ -143,10 +143,10 @@ func TestDraftsNotifyTheAssigneeNotTheCustomer(t *testing.T) {
 		t.Fatalf("sent %+v", box.sent)
 	}
 
-	if err := svc.UpdateTicket(ctx, seed.Sam, tk.Number, service.TicketUpdate{AssigneeID: &seed.Sam.UserID}); err != nil {
+	if err := svc.UpdateTicket(ctx, seed.Sam, tk.Ref, service.TicketUpdate{AssigneeID: &seed.Sam.UserID}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.ProposeDraft(ctx, bot, tk.Number, "DRAFT-TEXT two"); err != nil {
+	if _, err := svc.ProposeDraft(ctx, bot, tk.Ref, "DRAFT-TEXT two"); err != nil {
 		t.Fatal(err)
 	}
 	run(t, n)
@@ -189,7 +189,7 @@ func TestAnnouncementsReachOnlyTheirOrgs(t *testing.T) {
 func TestRetriesThenGivesUp(t *testing.T) {
 	svc, seed, n, box := setup(t)
 	tk := ticket(t, svc, seed.Alice)
-	if _, err := svc.Reply(ctx, seed.Sam, tk.Number, "Hi"); err != nil {
+	if _, err := svc.Reply(ctx, seed.Sam, tk.Ref, "Hi"); err != nil {
 		t.Fatal(err)
 	}
 	box.fail = true

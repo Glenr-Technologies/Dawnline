@@ -8,7 +8,7 @@
 <article class="comment draft" id="solution{{.ID}}">
   <header>
     <span class="badge">AI draft</span> <strong>{{.AgentName}}</strong>
-    <span class="muted">{{date .CreatedAt}}{{with .SourceTicketNumber}} · from <a href="/tickets/{{ref .}}">{{ref .}}</a>{{end}}</span>
+    <span class="muted">{{date .CreatedAt}}{{with .SourceTicket}} · from <a href="/tickets/{{.}}">{{.}}</a>{{end}}</span>
   </header>
   <form method="post" action="/solutions/{{.ID}}/approve" class="body">
     <label>Problem <textarea name="problem" required rows="3">{{.Problem}}</textarea></label>
@@ -28,7 +28,7 @@
 <details class="card">
   <summary>{{.Problem}}</summary>
   <div class="body">{{markdown .Solution}}</div>
-  <p class="muted">Approved by {{.DecidedByName}}{{with .SourceTicketNumber}} · from <a href="/tickets/{{ref .}}">{{ref .}}</a>{{end}}</p>
+  <p class="muted">Approved by {{.DecidedByName}}{{with .SourceTicket}} · from <a href="/tickets/{{.}}">{{.}}</a>{{end}}</p>
 </details>
 {{else}}
 <p>The library is empty.</p>

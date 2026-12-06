@@ -65,7 +65,7 @@ func TestSMTPSend(t *testing.T) {
 	s := &SMTP{Cfg: config.SMTP{Host: "127.0.0.1", Port: port, From: "support@example.com"}, FromName: "Support"}
 	err := s.Send(context.Background(), Message{
 		To:      store.Recipient{Email: "alice@example.com", Name: "Alice\r\nBcc: evil@example.com"},
-		Subject: "[SUP-1] New reply: Ünicode\r\nBcc: evil@example.com",
+		Subject: "[ACME-1] New reply: Ünicode\r\nBcc: evil@example.com",
 		Body:    "Line one\n.\nLine three",
 	})
 	if err != nil {

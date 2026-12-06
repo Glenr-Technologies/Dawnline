@@ -5,6 +5,7 @@ package web
 
 import (
 	"net/http"
+	"net/url"
 	"strconv"
 
 	"github.com/glenr-technologies/dawnline/internal/service"
@@ -71,7 +72,10 @@ func (s *Server) newTicketPage(w http.ResponseWriter, r *http.Request, p store.P
 		s.fail(w, r, err)
 		return
 	}
-	followUp, _ := strconv.ParseInt(r.URL.Query().Get("follow_up"), 10, 64)
+	followUp := r.URL.Query().Get("follow_up")
+	if _, _, ok := store.ParseRef(followUp); !ok {
+		followUp = ""
+	}
 	s.render(w, r, http.StatusOK, "ticket_new", "New ticket", map[string]any{
 		"Orgs": orgs, "FollowUp": followUp, "Org": r.URL.Query().Get("org"),
 	})
@@ -86,31 +90,22 @@ func (s *Server) createTicket(w http.ResponseWriter, r *http.Request, p store.Pr
 		Source:      "ui",
 	}
 	in.OrgID, _ = strconv.ParseInt(r.FormValue("org"), 10, 64)
-	in.FollowUpOf, _ = strconv.ParseInt(r.FormValue("follow_up"), 10, 64)
+	in.FollowUpOf = r.FormValue("follow_up")
 	t, err := s.svc.CreateTicket(r.Context(), p, in)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	back(w, r, s.ticketURL(t.Number), "Ticket "+s.svc.Ref(t.Number)+" created.")
+	back(w, r, ticketURL(t.Ref), "Ticket "+t.Ref+" created.")
 }
 
-func (s *Server) ticketURL(number int64) string {
-	return "/tickets/" + s.svc.Ref(number)
-}
-
-// ticketNumber reads the {ref} path value.
-func (s *Server) ticketNumber(r *http.Request) (int64, error) {
-	return s.svc.ParseRef(r.PathValue("ref"))
+func ticketURL(ref string) string {
+	return "/tickets/" + url.PathEscape(ref)
 }
 
 func (s *Server) ticketPage(w http.ResponseWriter, r *http.Request, p store.Principal) {
-	n, err := s.ticketNumber(r)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	v, err := s.svc.GetTicket(r.Context(), p, n)
+	ref := r.PathValue("ref")
+	v, err := s.svc.GetTicket(r.Context(), p, ref)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -122,24 +117,20 @@ func (s *Server) ticketPage(w http.ResponseWriter, r *http.Request, p store.Prin
 			return
 		}
 		data["Statuses"], data["Types"], data["Priorities"] = store.Statuses, store.TicketTypes, store.Priorities
-		if data["Drafts"], err = s.svc.TicketDrafts(r.Context(), p, n); err != nil {
+		if data["Drafts"], err = s.svc.TicketDrafts(r.Context(), p, ref); err != nil {
 			s.fail(w, r, err)
 			return
 		}
-		if data["Triage"], err = s.svc.PendingTriage(r.Context(), p, n); err != nil {
+		if data["Triage"], err = s.svc.PendingTriage(r.Context(), p, ref); err != nil {
 			s.fail(w, r, err)
 			return
 		}
 	}
-	s.render(w, r, http.StatusOK, "ticket", s.svc.Ref(v.Ticket.Number)+" "+v.Ticket.Title, data)
+	s.render(w, r, http.StatusOK, "ticket", v.Ticket.Ref+" "+v.Ticket.Title, data)
 }
 
 func (s *Server) updateTicket(w http.ResponseWriter, r *http.Request, p store.Principal) {
-	n, err := s.ticketNumber(r)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
+	ref := r.PathValue("ref")
 	u := service.TicketUpdate{
 		Status: r.FormValue("status"), Priority: r.FormValue("priority"), Type: r.FormValue("type"),
 	}
@@ -147,23 +138,21 @@ func (s *Server) updateTicket(w http.ResponseWriter, r *http.Request, p store.Pr
 		id, _ := strconv.ParseInt(v[0], 10, 64)
 		u.AssigneeID = &id
 	}
-	if err := s.svc.UpdateTicket(r.Context(), p, n, u); err != nil {
+	if err := s.svc.UpdateTicket(r.Context(), p, ref, u); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	back(w, r, s.ticketURL(n), "Ticket updated.")
+	back(w, r, ticketURL(ref), "Ticket updated.")
 }
 
 func (s *Server) addNote(w http.ResponseWriter, r *http.Request, p store.Principal) {
-	n, err := s.ticketNumber(r)
-	if err == nil {
-		_, err = s.svc.AddNote(r.Context(), p, n, r.FormValue("body"))
-	}
+	ref := r.PathValue("ref")
+	_, err := s.svc.AddNote(r.Context(), p, ref, r.FormValue("body"))
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	back(w, r, s.ticketURL(n), "Note added.")
+	back(w, r, ticketURL(ref), "Note added.")
 }
 
 func (s *Server) auditPage(w http.ResponseWriter, r *http.Request, p store.Principal) {
@@ -181,25 +170,21 @@ func (s *Server) auditPage(w http.ResponseWriter, r *http.Request, p store.Princ
 }
 
 func (s *Server) reply(w http.ResponseWriter, r *http.Request, p store.Principal) {
-	n, err := s.ticketNumber(r)
-	if err == nil {
-		_, err = s.svc.Reply(r.Context(), p, n, r.FormValue("body"))
-	}
+	ref := r.PathValue("ref")
+	_, err := s.svc.Reply(r.Context(), p, ref, r.FormValue("body"))
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	back(w, r, s.ticketURL(n), "Reply sent.")
+	back(w, r, ticketURL(ref), "Reply sent.")
 }
 
 func (s *Server) reopen(w http.ResponseWriter, r *http.Request, p store.Principal) {
-	n, err := s.ticketNumber(r)
-	if err == nil {
-		err = s.svc.Reopen(r.Context(), p, n)
-	}
+	ref := r.PathValue("ref")
+	err := s.svc.Reopen(r.Context(), p, ref)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	back(w, r, s.ticketURL(n), "Ticket reopened.")
+	back(w, r, ticketURL(ref), "Ticket reopened.")
 }

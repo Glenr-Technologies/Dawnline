@@ -4,7 +4,7 @@
 <form method="post" action="/tickets" class="card">
   {{with .Data.FollowUp}}
   <input type="hidden" name="follow_up" value="{{.}}">
-  <p class="muted">Follow-up to {{ref .}}.</p>
+  <p class="muted">Follow-up to {{.}}.</p>
   {{end}}
   {{if gt (len .Data.Orgs) 1}}
   <label>Org

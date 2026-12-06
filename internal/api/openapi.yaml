@@ -31,7 +31,7 @@ paths:
       parameters:
         - { name: status, in: query, schema: { type: string, enum: [active, resolved, closed, all], default: active } }
         - { name: org, in: query, schema: { type: integer } }
-        - { name: q, in: query, description: Full-text search, schema: { type: string } }
+        - { name: q, in: query, description: Full-text search. A ticket reference such as ACME-42 also matches that ticket., schema: { type: string } }
         - { name: type, in: query, schema: { $ref: "#/components/schemas/TicketType" } }
         - { name: priority, in: query, schema: { $ref: "#/components/schemas/Priority" } }
         - { name: limit, in: query, schema: { type: integer, maximum: 500, default: 100 } }
@@ -295,7 +295,7 @@ components:
       name: ref
       in: path
       required: true
-      description: Ticket reference such as SUP-42, or just 42.
+      description: Ticket reference such as ACME-42. Case does not matter.
       schema: { type: string }
   responses:
     NotFound:

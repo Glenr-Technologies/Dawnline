@@ -23,7 +23,7 @@ func TestTicketLifecycleThroughTheUI(t *testing.T) {
 		t.Fatalf("create = %d", res.StatusCode)
 	}
 	path := strings.Split(res.Header.Get("Location"), "?")[0]
-	if path != "/tickets/TST-1" {
+	if path != "/tickets/ACME-1" {
 		t.Fatalf("redirect to %q", path)
 	}
 

@@ -30,7 +30,7 @@ var EventTypes = []string{
 func (s *Service) emit(ctx context.Context, tx *store.Tx, typ string, t store.Ticket, extra map[string]any) error {
 	data := map[string]any{
 		"ticket_id":   t.ID,
-		"ticket_ref":  s.Ref(t.Number),
+		"ticket_ref":  t.Ref,
 		"org_id":      t.OrgID,
 		"ticket_type": t.Type,
 		"priority":    t.Priority,

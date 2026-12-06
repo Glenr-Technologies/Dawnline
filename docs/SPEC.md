@@ -56,7 +56,7 @@ It does four things:
 
 ### Installation admin
 - **A1.** Configure SSO: the OIDC provider, the claim that carries org membership, and the claims or groups that map to roles.
-- **A2.** Manage orgs and members by hand when the IdP has no org claim.
+- **A2.** Manage orgs and members by hand when the IdP has no org claim. Set each org's ticket prefix.
 - **A3.** Create AI agent service accounts with scopes: which orgs, which ticket types.
 - **A4.** Configure event subscriptions (webhooks), and view delivery logs and failed deliveries.
 - **A5.** Configure knowledge sources and the LLM provider for the built-in assistant.
@@ -111,7 +111,12 @@ It does four things:
 - **Glenr's installation** uses Glenr identity. Glenr customers who bring their own IdP are federated *inside* Glenr identity. That's Glenr's concern, not the product's.
 
 ## 7. Tickets and comments
-- **Reference:** `{PREFIX}-{n}`. The prefix is configurable; Glenr uses `GS`.
+- **Reference:** `{PREFIX}-{n}`, such as `ACME-42`. The prefix tells staff which org a ticket belongs to at a glance.
+  - Each org has its own prefix: 2 to 10 capital letters or digits, starting with a letter, unique in the installation.
+  - An admin sets it when creating the org. Left blank, and for orgs created from the IdP claim, it comes from the first word of the org name (`Acme Test` gives `ACME`, then `ACME2` if that is taken).
+  - An admin can change it until the org's first ticket. After that it is fixed, so references in emails, links and events keep working.
+  - `n` counts up from 1 within each org, with no gaps. The counter is bumped in the same transaction as the insert, so concurrent tickets get distinct numbers and a rolled-back insert gives its number back.
+  - References are not case-sensitive. Searching for a reference finds that ticket.
 - **Fields:** org, title, description, type, priority (P1–P4 with help text), status, requester, assignee, source (ui / api / mcp), timestamps.
 - **Statuses:** New → Open → Waiting on customer → Resolved → Closed.
   - A customer reply on Waiting moves the ticket to Open. A customer reply on Resolved reopens it.

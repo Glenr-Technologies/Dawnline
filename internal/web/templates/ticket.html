@@ -2,13 +2,13 @@
 {{define "content"}}
 {{$t := .Data.Ticket}}
 <p><a href="/tickets">← Tickets</a></p>
-<h1>{{ref $t.Number}} · {{$t.Title}}</h1>
+<h1>{{$t.Ref}} · {{$t.Title}}</h1>
 <p class="meta">
   <span class="badge {{lower $t.Priority}}">{{$t.Priority}}</span>
   <span class="badge">{{status $t.Status}}</span>
   <span class="badge">{{$t.Type}}</span>
   {{$t.OrgName}} · opened by {{$t.RequesterName}} on {{date $t.CreatedAt}}
-  {{with $t.FollowUpOf}}· follows <a href="/tickets/{{ref .}}">{{ref .}}</a>{{end}}
+  {{with $t.FollowUpOf}}· follows <a href="/tickets/{{.}}">{{.}}</a>{{end}}
 </p>
 
 <div class="layout">
@@ -30,21 +30,21 @@
   {{end}}
 
   {{if .P.IsHumanAgent}}
-  {{$back := printf "/tickets/%s" (ref $t.Number)}}
+  {{$back := printf "/tickets/%s" $t.Ref}}
   {{range .Data.Drafts}}
     {{if eq .Status "proposed"}}{{template "draftcard" (dict "D" . "Back" $back)}}{{end}}
   {{end}}
   {{end}}
 
   {{if eq $t.Status "closed"}}
-  <p class="card">This ticket is closed. <a href="/tickets/new?follow_up={{$t.Number}}&org={{$t.OrgID}}">Open a follow-up ticket</a>.</p>
+  <p class="card">This ticket is closed. <a href="/tickets/new?follow_up={{$t.Ref}}&org={{$t.OrgID}}">Open a follow-up ticket</a>.</p>
   {{else}}
-  <form method="post" action="/tickets/{{ref $t.Number}}/replies" class="card">
+  <form method="post" action="/tickets/{{$t.Ref}}/replies" class="card">
     <label>Reply <textarea name="body" required placeholder="Markdown works."></textarea></label>
     <button>Send reply</button>
   </form>
   {{if eq $t.Status "resolved"}}
-  <form method="post" action="/tickets/{{ref $t.Number}}/reopen" class="inline"><button class="secondary">Reopen ticket</button></form>
+  <form method="post" action="/tickets/{{$t.Ref}}/reopen" class="inline"><button class="secondary">Reopen ticket</button></form>
   {{end}}
   {{end}}
 </section>
@@ -62,7 +62,7 @@
   </div>
   {{end}}
   {{if ne $t.Status "closed"}}
-  <form method="post" action="/tickets/{{ref $t.Number}}/update" class="card">
+  <form method="post" action="/tickets/{{$t.Ref}}/update" class="card">
     <h2>Ticket</h2>
     <label>Status
       <select name="status">{{range .Data.Statuses}}<option value="{{.}}" {{if eq . $t.Status}}selected{{end}}>{{status .}}</option>{{end}}</select>
@@ -82,7 +82,7 @@
     <button>Save</button>
   </form>
   {{end}}
-  <form method="post" action="/tickets/{{ref $t.Number}}/notes" class="card note-form">
+  <form method="post" action="/tickets/{{$t.Ref}}/notes" class="card note-form">
     <h2>Internal note</h2>
     <p class="muted">Only staff and AI agents see notes.</p>
     <textarea name="body" required aria-label="Internal note"></textarea>

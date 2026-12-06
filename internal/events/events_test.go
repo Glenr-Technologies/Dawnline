@@ -39,13 +39,13 @@ func TestSignAndVerify(t *testing.T) {
 }
 
 func TestToCloudEvent(t *testing.T) {
-	e := store.Event{ID: 7, Type: "ticket.created", Data: map[string]any{"ticket_ref": "SUP-3"}, CreatedAt: time.Now()}
+	e := store.Event{ID: 7, Type: "ticket.created", Data: map[string]any{"ticket_ref": "ACME-3"}, CreatedAt: time.Now()}
 	ce := events.ToCloudEvent(e, "https://support.example.com")
-	if ce.SpecVersion != "1.0" || ce.ID != "7" || ce.Subject != "SUP-3" || ce.Source != "https://support.example.com" {
+	if ce.SpecVersion != "1.0" || ce.ID != "7" || ce.Subject != "ACME-3" || ce.Source != "https://support.example.com" {
 		t.Errorf("cloud event = %+v", ce)
 	}
 	links := ce.Data["links"].(map[string]string)
-	if links["ticket"] != "https://support.example.com/api/v1/tickets/SUP-3" {
+	if links["ticket"] != "https://support.example.com/api/v1/tickets/ACME-3" {
 		t.Errorf("links = %v", links)
 	}
 	if _, ok := e.Data["links"]; ok {
@@ -57,7 +57,7 @@ func TestToCloudEvent(t *testing.T) {
 // It returns a function that lists the deliveries.
 func setup(t *testing.T, url string) (*store.Store, *events.Dispatcher, func() []store.Delivery) {
 	st, seed := testdb.Seeded(t)
-	svc := service.New(st, "TST")
+	svc := service.New(st)
 	ctx := context.Background()
 	if _, err := svc.CreateWebhook(ctx, seed.Ada, service.WebhookInput{URL: url, EventTypes: []string{"ticket.created"}}, true); err != nil {
 		t.Fatal(err)

@@ -57,7 +57,7 @@
   <tbody>
   {{range .Data.Tickets}}
     <tr>
-      <td><a href="/tickets/{{ref .Number}}">{{ref .Number}}</a></td>
+      <td><a href="/tickets/{{.Ref}}">{{.Ref}}</a></td>
       <td>{{.Title}}<br><span class="muted">{{.Type}} · {{.RequesterName}}</span></td>
       <td>{{.OrgName}}</td>
       <td><span class="badge {{lower .Priority}}">{{.Priority}}</span></td>

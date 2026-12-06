@@ -43,19 +43,19 @@ func (s *Server) rejectDraft(w http.ResponseWriter, r *http.Request, p store.Pri
 }
 
 func (s *Server) applyTriage(w http.ResponseWriter, r *http.Request, p store.Principal) {
-	n, err := s.svc.ApplyTriage(r.Context(), p, pathID(r, "id"))
+	ref, err := s.svc.ApplyTriage(r.Context(), p, pathID(r, "id"))
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	back(w, r, s.ticketURL(n), "Suggestion applied.")
+	back(w, r, ticketURL(ref), "Suggestion applied.")
 }
 
 func (s *Server) dismissTriage(w http.ResponseWriter, r *http.Request, p store.Principal) {
-	n, err := s.svc.DismissTriage(r.Context(), p, pathID(r, "id"))
+	ref, err := s.svc.DismissTriage(r.Context(), p, pathID(r, "id"))
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	back(w, r, s.ticketURL(n), "Suggestion dismissed.")
+	back(w, r, ticketURL(ref), "Suggestion dismissed.")
 }

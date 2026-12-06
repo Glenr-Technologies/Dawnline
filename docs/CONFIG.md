@@ -32,7 +32,7 @@ secret store. Never put them in a file you commit.
 | Variable | Default | What it does |
 |---|---|---|
 | `BRAND_NAME` | `Support` | Shown in the header, page titles and email subjects. |
-| `BRAND_COLOR` | `#3b5bdb` | The accent colour, as hex. |
+| `BRAND_COLOR` | `#c2410c` | The accent colour, as hex. Buttons put white text on it, so pick a colour dark enough to read (4.5:1 contrast). |
 | `BRAND_LOGO_URL` | none | An image shown next to the name. |
 
 ## Sign-in (OIDC)

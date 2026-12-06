@@ -1,12 +1,15 @@
 {{/* Copyright 2026 The Dawnline Authors. SPDX-License-Identifier: Apache-2.0 */}}
 {{define "content"}}
-<section class="narrow card">
-  <h1>Allow {{.Data.Client}}?</h1>
-  <p><strong>{{.Data.Client}}</strong> wants to use {{.Brand.Name}} as you, {{.User.DisplayName}}. It will see and do what you can: read and create tickets in your orgs, and reply on them.</p>
-  <p class="muted">Only allow apps you trust. You can disconnect it later under API tokens.</p>
-  <form method="post" action="/oauth/authorize?{{.Data.Query}}" class="row">
-    <button name="decision" value="allow">Allow</button>
-    <button name="decision" value="deny" class="secondary">Deny</button>
-  </form>
-</section>
+<div class="centered">
+  <section class="card left">
+    {{template "mark"}}
+    <h1>Allow {{.Data.Client}}?</h1>
+    <p><strong>{{.Data.Client}}</strong> wants to use {{.Brand.Name}} as you, {{.User.DisplayName}}. It will see and do what you can: read and create tickets in your orgs, and reply on them.</p>
+    <p class="callout warn">{{template "icon" "alert"}}<span>Only allow apps you trust. You can disconnect it later under API tokens.</span></p>
+    <form method="post" action="/oauth/authorize?{{.Data.Query}}" class="actions">
+      <button name="decision" value="allow">Allow</button>
+      <button name="decision" value="deny" class="secondary">Deny</button>
+    </form>
+  </section>
+</div>
 {{end}}

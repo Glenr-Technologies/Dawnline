@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/glenr-technologies/dawnline/internal/auth"
 	"github.com/glenr-technologies/dawnline/internal/config"
@@ -53,6 +54,8 @@ func New(cfg *config.Config, svc *service.Service, a *auth.Auth, o *auth.OIDC, l
 		"deref":    func(p *int64) int64 { return *p },
 		"join":     strings.Join,
 		"dict":     dict,
+		"initials": initials,
+		"prefix":   strings.HasPrefix,
 	})
 	return s
 }
@@ -139,6 +142,7 @@ func (s *Server) signedIn(h handler) http.HandlerFunc {
 // page is what every template receives.
 type page struct {
 	Title   string
+	Path    string // the request path, to mark the current nav item
 	Brand   config.Brand
 	User    store.User
 	P       store.Principal
@@ -152,7 +156,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name
 	if !ok {
 		panic("web: no template " + name)
 	}
-	pg := page{Title: title, Brand: s.cfg.Brand, Data: data, Flash: r.URL.Query().Get("flash")}
+	pg := page{Title: title, Path: r.URL.Path, Brand: s.cfg.Brand, Data: data, Flash: r.URL.Query().Get("flash")}
 	pg.User, _ = auth.UserFrom(r.Context())
 	pg.P, _ = auth.PrincipalFrom(r.Context())
 	if pg.P.UserID != 0 {
@@ -328,13 +332,28 @@ func dict(kv ...any) map[string]any {
 	return m
 }
 
+// initials turns "Alice Acme" into "AA" for an avatar.
+func initials(name string) string {
+	var out []rune
+	for _, word := range strings.Fields(name) {
+		out = append(out, unicode.ToUpper([]rune(word)[0]))
+		if len(out) == 2 {
+			break
+		}
+	}
+	if len(out) == 0 {
+		return "?"
+	}
+	return string(out)
+}
+
 func parsePages(funcs template.FuncMap) map[string]*template.Template {
-	layout := template.Must(template.New("layout").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/draft.html"))
+	layout := template.Must(template.New("layout").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/draft.html", "templates/icons.html"))
 	names, _ := fs.Glob(templateFS, "templates/*.html")
 	pages := map[string]*template.Template{}
 	for _, file := range names {
 		name := strings.TrimSuffix(strings.TrimPrefix(file, "templates/"), ".html")
-		if name == "layout" || name == "draft" {
+		if name == "layout" || name == "draft" || name == "icons" {
 			continue
 		}
 		pages[name] = template.Must(template.Must(layout.Clone()).ParseFS(templateFS, file))

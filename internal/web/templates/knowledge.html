@@ -1,51 +1,63 @@
 {{/* Copyright 2026 The Dawnline Authors. SPDX-License-Identifier: Apache-2.0 */}}
 {{define "content"}}
-<h1>AI knowledge</h1>
+<div class="page-head">
+  <div>
+    <h1>AI knowledge</h1>
+    <p>The documentation AI agents may cite, and the built-in assistant's settings.</p>
+  </div>
+</div>
 
-<div class="card">
-  <h2>Built-in assistant</h2>
-  {{with .Data.Assistant}}
-    {{if .Enabled}}
-      <p>On. Provider <code>{{.Provider}}</code>, model <code>{{.Model}}</code>. It drafts answers to questions, summarises incidents and drafts library entries from resolved tickets.</p>
-    {{else}}
-      <p>Off. Set <code>ASSISTANT_ENABLED</code> and the <code>LLM_*</code> variables to turn it on.</p>
+<div class="stats">
+  <div class="card">
+    <h3>{{template "icon" "sparkle"}} Built-in assistant</h3>
+    {{with .Data.Assistant}}
+      {{if .Enabled}}
+        <p><span class="pill ok">On</span> Provider <code>{{.Provider}}</code>, model <code>{{.Model}}</code>. It drafts answers to questions, summarises incidents and drafts library entries from resolved tickets.</p>
+      {{else}}
+        <p><span class="pill">Off</span> Set <code>ASSISTANT_ENABLED</code> and the <code>LLM_*</code> variables to turn it on.</p>
+      {{end}}
     {{end}}
-  {{end}}
-  <p><strong>Auto-send is off.</strong> Every AI reply needs a human to approve it in this UI.</p>
+  </div>
+  <div class="card">
+    <h3>{{template "icon" "lock"}} Human approval</h3>
+    <p><strong>Auto-send is off.</strong> Every AI reply needs a human to approve it in this UI.</p>
+  </div>
 </div>
 
 <h2>Knowledge sources</h2>
-<p class="muted">The documentation AI agents may cite. It is fetched on a schedule and searched with full-text search. Customers do not see it directly.</p>
+<p class="muted">Fetched on a schedule and searched with full-text search. Customers do not see them directly.</p>
+<div class="split">
+<div>
+<div class="panel table-wrap">
 <table>
-  <thead><tr><th>Kind</th><th>Location</th><th>Documents</th><th>Last fetched</th><th></th></tr></thead>
+  <thead><tr><th>Source</th><th class="num">Documents</th><th>Last fetched</th><th></th></tr></thead>
   <tbody>
   {{range .Data.Sources}}
     <tr>
-      <td>{{.Kind}}</td>
-      <td><code>{{.Location}}</code></td>
-      <td>{{.Documents}}</td>
-      <td class="muted">{{with .LastFetchedAt}}{{date .}}{{else}}not yet{{end}}{{with .LastError}}<br><span class="danger">{{.}}</span>{{end}}</td>
-      <td><form method="post" action="/admin/knowledge/{{.ID}}/delete" class="inline"><button class="link danger">Delete</button></form></td>
+      <td class="wrap"><code>{{.Location}}</code><span class="sub">{{.Kind}}</span></td>
+      <td class="num">{{.Documents}}</td>
+      <td class="muted">{{with .LastFetchedAt}}{{date .}}{{else}}not yet{{end}}{{with .LastError}}<span class="sub danger">{{.}}</span>{{end}}</td>
+      <td class="actions-cell"><form method="post" action="/admin/knowledge/{{.ID}}/delete" class="inline"><button class="link danger">Delete</button></form></td>
     </tr>
   {{else}}
-    <tr><td colspan="5">No sources yet.</td></tr>
+    <tr><td colspan="4"><div class="empty">{{template "icon" "library"}}<strong>No sources yet</strong>Add your documentation so agents can cite it.</div></td></tr>
   {{end}}
   </tbody>
 </table>
-<form method="post" action="/admin/knowledge/refresh" class="inline"><button class="link">Fetch all now</button></form>
-
-<details class="card">
-  <summary>Add a source</summary>
-  <form method="post" action="/admin/knowledge">
-    <label>Kind
-      <select name="kind">
-        <option value="sitemap">Sitemap (sitemap.xml URL)</option>
-        <option value="urls">List of page URLs</option>
-        <option value="archive">Markdown archive (.tar.gz URL, such as a Git host's tarball of a docs repo)</option>
-      </select>
-    </label>
-    <label>URL, or one URL per line <textarea name="location" required rows="3" placeholder="https://docs.example.com/sitemap.xml"></textarea></label>
-    <button>Add and fetch</button>
-  </form>
-</details>
+</div>
+<form method="post" action="/admin/knowledge/refresh" class="inline"><button class="secondary">Fetch all now</button></form>
+</div>
+<form method="post" action="/admin/knowledge" class="card">
+  <h3>Add a source</h3>
+  <label>Kind
+    <select name="kind">
+      <option value="sitemap">Sitemap (sitemap.xml URL)</option>
+      <option value="urls">List of page URLs</option>
+      <option value="archive">Markdown archive (.tar.gz URL, such as a Git host's tarball of a docs repo)</option>
+    </select>
+  </label>
+  <label>URL, or one URL per line <textarea name="location" required rows="3" placeholder="https://docs.example.com/sitemap.xml"></textarea></label>
+  <button>Add and fetch</button>
+</form>
+</div>
 {{end}}

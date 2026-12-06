@@ -1,34 +1,41 @@
 {{/* Copyright 2026 The Dawnline Authors. SPDX-License-Identifier: Apache-2.0 */}}
 {{define "content"}}
-<h1>Webhooks</h1>
-<p class="muted">Events are CloudEvents 1.0, signed with HMAC-SHA256 (Standard Webhooks headers). They carry IDs and metadata, never ticket text. Failed deliveries retry with backoff for 24 hours, then show as dead below.</p>
+<div class="page-head">
+  <div>
+    <h1>Webhooks</h1>
+    <p>Events are CloudEvents 1.0, signed with HMAC-SHA256 (Standard Webhooks headers). They carry IDs and metadata, never ticket text. Failed deliveries retry with backoff for 24 hours, then show as dead below.</p>
+  </div>
+</div>
 {{with .Data.NewSecret}}
-<div class="card secret">
+<div class="callout secret">
   <strong>Copy this signing secret now. It won't be shown again.</strong>
   <pre>{{.}}</pre>
 </div>
 {{end}}
+<div class="panel table-wrap">
 <table>
-  <thead><tr><th>URL</th><th>Filters</th><th></th></tr></thead>
+  <thead><tr><th>Endpoint</th><th></th></tr></thead>
   <tbody>
   {{range .Data.Webhooks}}
     <tr>
-      <td><code>{{.URL}}</code></td>
-      <td class="muted">
-        events: {{with .EventTypes}}{{join . ", "}}{{else}}all{{end}};
-        types: {{with .TicketTypes}}{{join . ", "}}{{else}}all{{end}};
-        priorities: {{with .Priorities}}{{join . ", "}}{{else}}all{{end}};
-        orgs: {{with .OrgIDs}}{{len .}} selected{{else}}all{{end}}
+      <td class="wrap"><code>{{.URL}}</code>
+        <span class="sub">
+          events: {{with .EventTypes}}{{join . ", "}}{{else}}all{{end}} ·
+          types: {{with .TicketTypes}}{{join . ", "}}{{else}}all{{end}} ·
+          priorities: {{with .Priorities}}{{join . ", "}}{{else}}all{{end}} ·
+          orgs: {{with .OrgIDs}}{{len .}} selected{{else}}all{{end}}
+        </span>
       </td>
-      <td><form method="post" action="/admin/webhooks/{{.ID}}/delete" class="inline"><button class="link danger">Delete</button></form></td>
+      <td class="actions-cell"><form method="post" action="/admin/webhooks/{{.ID}}/delete" class="inline"><button class="link danger">Delete</button></form></td>
     </tr>
   {{else}}
-    <tr><td colspan="3">No webhooks yet.</td></tr>
+    <tr><td colspan="2"><div class="empty">{{template "icon" "webhook"}}<strong>No webhooks yet</strong>Add one to wake your agents when tickets change.</div></td></tr>
   {{end}}
   </tbody>
 </table>
-<details class="card">
-  <summary>Add a webhook</summary>
+</div>
+<details class="card add">
+  <summary>{{template "icon" "plus"}}Add a webhook</summary>
   <form method="post" action="/admin/webhooks">
     <label>URL <input name="url" type="url" required placeholder="https://agent.example.com/events"></label>
     <div class="row">
@@ -37,32 +44,37 @@
       <label>Priorities <select name="priorities" multiple size="6">{{range .Data.Priorities}}<option>{{.}}</option>{{end}}</select></label>
       <label>Orgs <select name="orgs" multiple size="6">{{range .Data.Orgs}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></label>
     </div>
-    <p class="muted">Leave a list empty to match everything.</p>
+    <p class="hint">Leave a list empty to match everything.</p>
     <button>Create and show secret</button>
   </form>
 </details>
 
-<h2 id="deliveries">Deliveries</h2>
-<p>
-  <a href="/admin/webhooks#deliveries">All</a> ·
-  <a href="/admin/webhooks?deliveries=pending#deliveries">Pending</a> ·
-  <a href="/admin/webhooks?deliveries=dead#deliveries">Dead</a>
-</p>
+<div class="page-head deliveries" id="deliveries">
+  <h2>Deliveries</h2>
+  {{$s := .Data.Status}}
+  <nav class="segmented" aria-label="Delivery status">
+    <a href="/admin/webhooks#deliveries" {{if eq $s ""}}aria-current="page"{{end}}>All</a>
+    <a href="/admin/webhooks?deliveries=pending#deliveries" {{if eq $s "pending"}}aria-current="page"{{end}}>Pending</a>
+    <a href="/admin/webhooks?deliveries=dead#deliveries" {{if eq $s "dead"}}aria-current="page"{{end}}>Dead</a>
+  </nav>
+</div>
+<div class="panel table-wrap">
 <table>
-  <thead><tr><th>Event</th><th>Webhook</th><th>Status</th><th>Attempts</th><th>Last result</th><th></th></tr></thead>
+  <thead><tr><th>Event</th><th>Webhook</th><th>Status</th><th class="num">Attempts</th><th>Last result</th><th></th></tr></thead>
   <tbody>
   {{range .Data.Deliveries}}
     <tr>
-      <td><code>{{.Event.Type}}</code> #{{.Event.ID}}<br><span class="muted">{{date .Event.CreatedAt}}</span></td>
-      <td><code>{{.WebhookURL}}</code></td>
-      <td>{{.Status}}</td>
-      <td>{{.Attempts}}</td>
-      <td class="muted">{{with .LastStatus}}HTTP {{.}} {{end}}{{with .LastError}}{{.}}{{end}}</td>
-      <td>{{if eq .Status "dead"}}<form method="post" action="/admin/deliveries/{{.ID}}/retry" class="inline"><button class="link">Retry</button></form>{{end}}</td>
+      <td class="nowrap"><code>{{.Event.Type}}</code> <span class="muted">#{{.Event.ID}}</span><span class="sub">{{date .Event.CreatedAt}}</span></td>
+      <td class="wrap"><code>{{.WebhookURL}}</code></td>
+      <td><span class="pill {{.Status}}">{{.Status}}</span></td>
+      <td class="num">{{.Attempts}}</td>
+      <td class="muted wrap">{{with .LastStatus}}HTTP {{.}} {{end}}{{with .LastError}}{{.}}{{end}}</td>
+      <td class="actions-cell">{{if eq .Status "dead"}}<form method="post" action="/admin/deliveries/{{.ID}}/retry" class="inline"><button class="link">Retry</button></form>{{end}}</td>
     </tr>
   {{else}}
-    <tr><td colspan="6">No deliveries.</td></tr>
+    <tr><td colspan="6"><div class="empty"><strong>No deliveries</strong></div></td></tr>
   {{end}}
   </tbody>
 </table>
+</div>
 {{end}}

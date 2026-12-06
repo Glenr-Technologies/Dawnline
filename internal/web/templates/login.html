@@ -1,27 +1,40 @@
 {{/* Copyright 2026 The Dawnline Authors. SPDX-License-Identifier: Apache-2.0 */}}
 {{define "content"}}
-<section class="narrow">
-<h1>Sign in</h1>
-{{if .Data.OIDC}}
-<p><a class="button" href="/auth/login?next={{.Data.Next}}">Sign in with single sign-on</a></p>
-{{end}}
-{{if .Data.DevMode}}
-<form method="post" action="/dev/login" class="card">
-  <h2>Dev login</h2>
-  <p class="muted">Only available with DEV_MODE=true.</p>
-  <input type="hidden" name="next" value="{{.Data.Next}}">
-  <label>Email <input name="email" type="email" required value="alice@example.com"></label>
-  <label>Name <input name="name" value="Alice Acme"></label>
-  <label>Role
-    <select name="role">
-      <option value="customer">Customer</option>
-      <option value="agent">Agent</option>
-      <option value="admin">Admin</option>
-    </select>
-  </label>
-  <label>Orgs (comma separated) <input name="orgs" value="Acme Test"></label>
-  <button>Sign in</button>
-</form>
-{{end}}
-</section>
+<div class="signin">
+  <section class="hero">
+    <span class="brand">{{if .Brand.LogoURL}}<img src="{{.Brand.LogoURL}}" alt="">{{else}}{{template "mark"}}{{end}}<span>{{.Brand.Name}}</span></span>
+    <h1>Help is on its way.</h1>
+    <p>Raise a ticket, follow every reply and see service news in one place.</p>
+  </section>
+  <section class="form-side">
+    <div>
+      <h2>Sign in</h2>
+      <p class="muted">Use your company account to continue.</p>
+      {{if .Data.OIDC}}
+      <p><a class="button wide" href="/auth/login?next={{.Data.Next}}">Sign in with single sign-on</a></p>
+      {{end}}
+      {{if .Data.DevMode}}
+      {{if .Data.OIDC}}<p class="divider">or</p>{{end}}
+      <form method="post" action="/dev/login" class="card">
+        <p class="callout warn">{{template "icon" "alert"}}<span><strong>Dev login.</strong> Only available with DEV_MODE=true.</span></p>
+        <input type="hidden" name="next" value="{{.Data.Next}}">
+        <label>Email <input name="email" type="email" required value="alice@example.com"></label>
+        <label>Name <input name="name" value="Alice Acme"></label>
+        <div class="row">
+          <label>Role
+            <select name="role">
+              <option value="customer">Customer</option>
+              <option value="agent">Agent</option>
+              <option value="admin">Admin</option>
+            </select>
+          </label>
+          <label>Orgs <input name="orgs" value="Acme Test" aria-describedby="orgs-hint"></label>
+        </div>
+        <p class="hint" id="orgs-hint">Orgs are comma separated.</p>
+        <button>Sign in</button>
+      </form>
+      {{end}}
+    </div>
+  </section>
+</div>
 {{end}}

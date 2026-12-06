@@ -98,7 +98,7 @@ func Load(getenv func(string) string) (*Config, error) {
 		SessionMaxAge: r.duration("SESSION_MAX_AGE", 8*time.Hour),
 		Brand: Brand{
 			Name:    r.str("BRAND_NAME", "Support"),
-			Color:   r.str("BRAND_COLOR", "#3b5bdb"),
+			Color:   r.str("BRAND_COLOR", "#c2410c"),
 			LogoURL: r.str("BRAND_LOGO_URL", ""),
 		},
 		OIDC: OIDC{
@@ -165,7 +165,7 @@ func (c *Config) validate(r *reader) {
 		r.fail("ORG_SOURCE must be claim or manual")
 	}
 	if !hexColor.MatchString(c.Brand.Color) {
-		r.fail("BRAND_COLOR must be a hex colour such as #3b5bdb")
+		r.fail("BRAND_COLOR must be a hex colour such as #c2410c")
 	}
 	if c.KnowledgeRefresh < time.Minute {
 		r.fail("KNOWLEDGE_REFRESH_INTERVAL must be at least 1m")

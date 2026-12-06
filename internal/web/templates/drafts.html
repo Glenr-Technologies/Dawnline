@@ -1,11 +1,15 @@
 {{/* Copyright 2026 The Dawnline Authors. SPDX-License-Identifier: Apache-2.0 */}}
 {{define "content"}}
-<h1>Drafts to review</h1>
-<p class="muted">AI agents proposed these replies. Nothing reaches a customer until you approve it.</p>
+<div class="page-head">
+  <div>
+    <h1>Drafts to review</h1>
+    <p>AI agents proposed these replies. Nothing reaches a customer until you approve it.</p>
+  </div>
+</div>
 {{range .Data}}
-  <h2><a href="/tickets/{{ref .TicketNumber}}">{{ref .TicketNumber}}</a> · {{.TicketTitle}} <span class="muted">({{.OrgName}})</span></h2>
+  <p class="draft-ticket"><span class="key">{{ref .TicketNumber}}</span><a href="/tickets/{{ref .TicketNumber}}">{{.TicketTitle}}</a><span class="pill">{{.OrgName}}</span></p>
   {{template "draftcard" (dict "D" . "Back" "/drafts")}}
 {{else}}
-  <p>No drafts waiting.</p>
+  <div class="panel"><div class="empty">{{template "icon" "sparkle"}}<strong>No drafts waiting</strong>New AI drafts show up here and on their ticket.</div></div>
 {{end}}
 {{end}}

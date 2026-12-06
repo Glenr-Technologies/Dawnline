@@ -4,34 +4,65 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <meta name="htmx-config" content='{"includeIndicatorStyles": false}'>
 <title>{{.Title}} · {{.Brand.Name}}</title>
 <link rel="stylesheet" href="/static/brand.css">
 <link rel="stylesheet" href="/brand-colour.css">
 <script src="/static/htmx.min.js" defer></script>
 </head>
-<body>
-<header class="top">
-  <a class="brand" href="/">{{if .Brand.LogoURL}}<img src="{{.Brand.LogoURL}}" alt="">{{end}}{{.Brand.Name}}</a>
-  {{if .P.UserID}}
-  <nav>
-    <a href="/tickets">Tickets</a>
-    <a href="/announcements">Announcements</a>
+{{if .P.UserID}}
+<body class="app">
+<a class="skip" href="#content">Skip to content</a>
+<aside class="side">
+  <a class="brand" href="/">{{if .Brand.LogoURL}}<img src="{{.Brand.LogoURL}}" alt="">{{else}}{{template "mark"}}{{end}}<span>{{.Brand.Name}}</span></a>
+  <nav aria-label="Main">
+    {{$p := .Path}}
+    <p class="nav-group">{{if .P.IsHumanAgent}}Support{{else}}Help{{end}}</p>
+    <a href="/tickets" {{if prefix $p "/tickets"}}aria-current="page"{{end}}>{{template "icon" "inbox"}}{{if .P.IsHumanAgent}}Queue{{else}}Tickets{{end}}</a>
+    {{if .P.IsHumanAgent}}
+    <a href="/drafts" {{if prefix $p "/drafts"}}aria-current="page"{{end}}>{{template "icon" "sparkle"}}Drafts to review</a>
+    <a href="/solutions" {{if prefix $p "/solutions"}}aria-current="page"{{end}}>{{template "icon" "book"}}Solutions</a>
+    {{end}}
+    <a href="/announcements" {{if prefix $p "/announcements"}}aria-current="page"{{end}}>{{template "icon" "megaphone"}}Announcements</a>
     {{block "nav" .}}{{end}}
-    {{if .P.IsHumanAgent}}<a href="/drafts">Drafts</a> <a href="/solutions">Solutions</a> <a href="/admin/orgs">Orgs</a>{{end}}
-    {{if .P.IsAdmin}}<a href="/admin/agents">AI agents</a> <a href="/admin/webhooks">Webhooks</a> <a href="/admin/knowledge">AI knowledge</a> <a href="/admin/audit">Audit log</a>{{end}}
-    <a href="/settings/tokens">API tokens</a>
-    <form method="post" action="/logout" class="inline"><button class="link">Sign out</button></form>
+    {{if .P.IsHumanAgent}}
+    <p class="nav-group">Customers</p>
+    <a href="/admin/orgs" {{if prefix $p "/admin/orgs"}}aria-current="page"{{end}}>{{template "icon" "building"}}Orgs</a>
+    {{end}}
+    {{if .P.IsAdmin}}
+    <p class="nav-group">Admin</p>
+    <a href="/admin/agents" {{if prefix $p "/admin/agents"}}aria-current="page"{{end}}>{{template "icon" "bot"}}AI agents</a>
+    <a href="/admin/knowledge" {{if prefix $p "/admin/knowledge"}}aria-current="page"{{end}}>{{template "icon" "library"}}AI knowledge</a>
+    <a href="/admin/webhooks" {{if prefix $p "/admin/webhooks"}}aria-current="page"{{end}}>{{template "icon" "webhook"}}Webhooks</a>
+    <a href="/admin/audit" {{if prefix $p "/admin/audit"}}aria-current="page"{{end}}>{{template "icon" "list"}}Audit log</a>
+    {{end}}
+    <p class="nav-group">You</p>
+    <a href="/settings/tokens" {{if prefix $p "/settings"}}aria-current="page"{{end}}>{{template "icon" "key"}}API tokens</a>
   </nav>
+  <div class="me">
+    {{template "avatar" (dict "Name" .User.DisplayName "Kind" (or (and .P.IsHumanAgent "staff") "customer"))}}
+    <span class="me-name">{{.User.DisplayName}}<small>{{if .P.IsAdmin}}Admin{{else if .P.IsHumanAgent}}Support agent{{else}}Customer{{end}}</small></span>
+    <form method="post" action="/logout"><button class="icon-button" title="Sign out" aria-label="Sign out">{{template "icon" "logout"}}</button></form>
+  </div>
+</aside>
+<div class="frame">
+  {{range .Banners}}
+  <div class="banner {{.Kind}}" role="alert">{{template "icon" (or (and (eq .Kind "info") "info") "alert")}}<strong>{{.Title}}</strong> <a href="/announcements#a{{.ID}}">Details</a></div>
   {{end}}
-</header>
-{{range .Banners}}
-<div class="banner {{.Kind}}" role="alert"><strong>{{.Title}}</strong> <a href="/announcements#a{{.ID}}">Details</a></div>
-{{end}}
-<main>
+  <main id="content">
+    {{with .Flash}}<p class="flash" role="status">{{template "icon" "check"}}{{.}}</p>{{end}}
+    {{template "content" .}}
+  </main>
+</div>
+</body>
+{{else}}
+<body class="plain">
+<main id="content">
   {{with .Flash}}<p class="flash" role="status">{{.}}</p>{{end}}
   {{template "content" .}}
 </main>
 </body>
+{{end}}
 </html>
 {{end}}

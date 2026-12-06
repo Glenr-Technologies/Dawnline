@@ -1,35 +1,45 @@
 {{/* Copyright 2026 The Dawnline Authors. SPDX-License-Identifier: Apache-2.0 */}}
 {{define "content"}}
 {{$t := .Data.Ticket}}
-<p><a href="/tickets">← Tickets</a></p>
-<h1>{{ref $t.Number}} · {{$t.Title}}</h1>
-<p class="meta">
-  <span class="badge {{lower $t.Priority}}">{{$t.Priority}}</span>
-  <span class="badge">{{status $t.Status}}</span>
-  <span class="badge">{{$t.Type}}</span>
-  {{$t.OrgName}} · opened by {{$t.RequesterName}} on {{date $t.CreatedAt}}
-  {{with $t.FollowUpOf}}· follows <a href="/tickets/{{ref .}}">{{ref .}}</a>{{end}}
-</p>
+{{$staff := .P.IsHumanAgent}}
+<nav class="crumbs" aria-label="Breadcrumb"><a href="/tickets">{{if $staff}}Queue{{else}}Tickets{{end}}</a> / <span>{{ref $t.Number}}</span></nav>
+<header class="ticket-head">
+  <h1><span class="key">{{ref $t.Number}}</span>{{$t.Title}}</h1>
+  <div class="meta">
+    {{template "priority" $t.Priority}}
+    {{template "status" $t.Status}}
+    <span class="pill">{{$t.Type}}</span>
+    <span>{{$t.OrgName}}</span><span class="dot"></span>
+    <span>opened by {{$t.RequesterName}} on {{date $t.CreatedAt}}</span>
+    {{with $t.FollowUpOf}}<span class="dot"></span><span>follows <a href="/tickets/{{ref .}}">{{ref .}}</a></span>{{end}}
+  </div>
+</header>
 
 <div class="layout">
-<section class="thread">
-  <article class="comment">
-    <header><strong>{{$t.RequesterName}}</strong> <span class="muted">{{date $t.CreatedAt}}</span></header>
-    <div class="body">{{markdown $t.Description}}</div>
+<section class="thread" aria-label="Conversation">
+  <article class="msg">
+    {{template "avatar" (dict "Name" $t.RequesterName "Kind" "customer")}}
+    <div class="bubble">
+      <header><strong>{{$t.RequesterName}}</strong> <span class="muted">{{date $t.CreatedAt}}</span></header>
+      <div class="body">{{markdown $t.Description}}</div>
+    </div>
   </article>
   {{range .Data.Comments}}
-  <article class="comment {{.Kind}} {{if .AuthorStaff}}staff{{end}}">
-    <header>
-      <strong>{{.AuthorName}}</strong>
-      {{if eq .Kind "internal"}}<span class="badge">Internal note</span>{{end}}
-      <span class="muted">{{date .CreatedAt}}</span>
-    </header>
-    <div class="body">{{markdown .Body}}</div>
-    {{with .ReviewedBy}}<footer class="muted">Prepared with AI assistance, reviewed by {{.}}</footer>{{end}}
+  <article class="msg {{.Kind}} {{if .AuthorStaff}}staff{{end}}">
+    {{template "avatar" (dict "Name" .AuthorName "Kind" (or (and .AgentID "ai") (and .AuthorStaff "staff") "customer"))}}
+    <div class="bubble">
+      <header>
+        <strong>{{.AuthorName}}</strong>
+        {{if eq .Kind "internal"}}<span class="pill internal">{{template "icon" "lock"}}Internal note</span>{{end}}
+        <span class="muted">{{date .CreatedAt}}</span>
+      </header>
+      <div class="body">{{markdown .Body}}</div>
+      {{with .ReviewedBy}}<footer>{{template "icon" "sparkle"}}Prepared with AI assistance, reviewed by {{.}}</footer>{{end}}
+    </div>
   </article>
   {{end}}
 
-  {{if .P.IsHumanAgent}}
+  {{if $staff}}
   {{$back := printf "/tickets/%s" (ref $t.Number)}}
   {{range .Data.Drafts}}
     {{if eq .Status "proposed"}}{{template "draftcard" (dict "D" . "Back" $back)}}{{end}}
@@ -37,63 +47,94 @@
   {{end}}
 
   {{if eq $t.Status "closed"}}
-  <p class="card">This ticket is closed. <a href="/tickets/new?follow_up={{$t.Number}}&org={{$t.OrgID}}">Open a follow-up ticket</a>.</p>
+  <p class="callout">{{template "icon" "info"}}<span>This ticket is closed. <a href="/tickets/new?follow_up={{$t.Number}}&org={{$t.OrgID}}">Open a follow-up ticket</a> if you need more help.</span></p>
   {{else}}
-  <form method="post" action="/tickets/{{ref $t.Number}}/replies" class="card">
-    <label>Reply <textarea name="body" required placeholder="Markdown works."></textarea></label>
-    <button>Send reply</button>
-  </form>
-  {{if eq $t.Status "resolved"}}
-  <form method="post" action="/tickets/{{ref $t.Number}}/reopen" class="inline"><button class="secondary">Reopen ticket</button></form>
-  {{end}}
+  <div class="composer">
+    {{if $staff}}
+    <div class="tabs" role="radiogroup" aria-label="Write">
+      <label><input type="radio" name="pane" id="tab-reply" checked>{{template "icon" "chat"}}Reply to customer</label>
+      <label class="note"><input type="radio" name="pane" id="tab-note">{{template "icon" "lock"}}Internal note</label>
+    </div>
+    {{end}}
+    <form method="post" action="/tickets/{{ref $t.Number}}/replies" class="card pane-reply">
+      <label>{{if $staff}}<span class="visually-hidden">Reply</span>{{else}}Reply{{end}} <textarea name="body" required placeholder="{{if $staff}}Write to {{$t.RequesterName}}. Markdown works.{{else}}Add details or answer a question. Markdown works.{{end}}"></textarea></label>
+      <div class="actions">
+        <span class="hint">{{if $staff}}The customer sees this reply.{{else}}Our team is notified when you reply.{{end}}</span>
+        <span class="actions">
+          {{if eq $t.Status "resolved"}}<button class="secondary" form="reopen">Reopen ticket</button>{{end}}
+          <button>Send reply</button>
+        </span>
+      </div>
+    </form>
+    {{if $staff}}
+    <form method="post" action="/tickets/{{ref $t.Number}}/notes" class="card pane-note">
+      <label><span class="visually-hidden">Internal note</span> <textarea name="body" required placeholder="Findings, links, next steps. Only staff and AI agents see notes."></textarea></label>
+      <div class="actions">
+        <span class="hint">{{template "icon" "lock"}} Never shown to the customer.</span>
+        <button class="secondary">Add internal note</button>
+      </div>
+    </form>
+    {{end}}
+    {{if eq $t.Status "resolved"}}<form method="post" action="/tickets/{{ref $t.Number}}/reopen" id="reopen" hidden></form>{{end}}
+  </div>
   {{end}}
 </section>
-{{if .P.IsHumanAgent}}
+{{if $staff}}
 <aside class="sidebar">
   {{range .Data.Triage}}
-  <div class="card triage">
-    <h2>Suggested triage</h2>
+  <div class="card suggestion">
+    <h2>{{template "icon" "sparkle"}}Suggested triage</h2>
     <p class="muted">From {{.AgentName}}</p>
-    {{with .Priority}}<p>Priority: <span class="badge {{lower .}}">{{.}}</span></p>{{end}}
-    {{with .Type}}<p>Type: {{.}}</p>{{end}}
+    <dl class="props">
+      {{with .Priority}}<dt>Priority</dt><dd>{{template "priority" .}}</dd>{{end}}
+      {{with .Type}}<dt>Type</dt><dd>{{.}}</dd>{{end}}
+    </dl>
     {{with .Summary}}<div class="summary">{{markdown .}}</div>{{end}}
-    {{if or .Priority .Type}}<form method="post" action="/triage/{{.ID}}/apply" class="inline"><button>Apply</button></form>{{end}}
-    <form method="post" action="/triage/{{.ID}}/dismiss" class="inline"><button class="secondary">Dismiss</button></form>
+    <div class="actions">
+      {{if or .Priority .Type}}<form method="post" action="/triage/{{.ID}}/apply" class="inline"><button>Apply</button></form>{{end}}
+      <form method="post" action="/triage/{{.ID}}/dismiss" class="inline"><button class="secondary">Dismiss</button></form>
+    </div>
   </div>
   {{end}}
   {{if ne $t.Status "closed"}}
   <form method="post" action="/tickets/{{ref $t.Number}}/update" class="card">
-    <h2>Ticket</h2>
+    <h2>Details</h2>
     <label>Status
       <select name="status">{{range .Data.Statuses}}<option value="{{.}}" {{if eq . $t.Status}}selected{{end}}>{{status .}}</option>{{end}}</select>
     </label>
-    <label>Priority
-      <select name="priority">{{range .Data.Priorities}}<option {{if eq . $t.Priority}}selected{{end}}>{{.}}</option>{{end}}</select>
-    </label>
-    <label>Type
-      <select name="type">{{range .Data.Types}}<option {{if eq . $t.Type}}selected{{end}}>{{.}}</option>{{end}}</select>
-    </label>
+    <div class="row">
+      <label>Priority
+        <select name="priority">{{range .Data.Priorities}}<option {{if eq . $t.Priority}}selected{{end}}>{{.}}</option>{{end}}</select>
+      </label>
+      <label>Type
+        <select name="type">{{range .Data.Types}}<option {{if eq . $t.Type}}selected{{end}}>{{.}}</option>{{end}}</select>
+      </label>
+    </div>
     <label>Assignee
       <select name="assignee">
         <option value="0">Unassigned</option>
         {{range .Data.Agents}}<option value="{{.ID}}" {{if and $t.AssigneeID (eq .ID (deref $t.AssigneeID))}}selected{{end}}>{{.DisplayName}}</option>{{end}}
       </select>
     </label>
-    <button>Save</button>
+    <button>Save changes</button>
   </form>
   {{end}}
-  <form method="post" action="/tickets/{{ref $t.Number}}/notes" class="card note-form">
-    <h2>Internal note</h2>
-    <p class="muted">Only staff and AI agents see notes.</p>
-    <textarea name="body" required aria-label="Internal note"></textarea>
-    <button class="secondary">Add note</button>
-  </form>
+  <div class="card">
+    <h2>Customer</h2>
+    <dl class="props">
+      <dt>Org</dt><dd>{{$t.OrgName}}</dd>
+      <dt>Requester</dt><dd>{{$t.RequesterName}}</dd>
+      <dt>Opened</dt><dd>{{date $t.CreatedAt}}</dd>
+      <dt>Updated</dt><dd>{{date $t.UpdatedAt}}</dd>
+    </dl>
+  </div>
   {{with .Data.Drafts}}
   <details class="card">
-    <summary>Draft history</summary>
+    <summary>Draft history <span class="count">{{len .}}</span></summary>
     {{range .}}
     <div class="history">
-      <p><strong>{{.AgentName}}</strong> · {{.Status}} {{with .DecidedByName}}by {{.}}{{end}} <span class="muted">{{date .CreatedAt}}</span></p>
+      <p><strong>{{.AgentName}}</strong> · {{.Status}} {{with .DecidedByName}}by {{.}}{{end}}</p>
+      <p class="muted">{{date .CreatedAt}}</p>
       {{with .Reason}}<p class="muted">Reason: {{.}}</p>{{end}}
       {{if .Edited}}<details><summary>Edited before sending. Original:</summary><div class="body">{{markdown .Body}}</div></details>{{end}}
     </div>

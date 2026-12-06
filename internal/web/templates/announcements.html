@@ -1,9 +1,14 @@
 {{/* Copyright 2026 The Dawnline Authors. SPDX-License-Identifier: Apache-2.0 */}}
 {{define "content"}}
-<h1>Announcements</h1>
+<div class="page-head">
+  <div>
+    <h1>Announcements</h1>
+    <p>Maintenance windows, incidents and service news.</p>
+  </div>
+</div>
 {{if .P.IsHumanAgent}}
-<details class="card">
-  <summary>Publish an announcement</summary>
+<details class="card add">
+  <summary>{{template "icon" "plus"}}Publish an announcement</summary>
   <form method="post" action="/announcements">
     <div class="row">
       <label>Kind
@@ -23,13 +28,13 @@
         </select>
       </label>
     </div>
-    <label>Title <input name="title" required maxlength="200"></label>
+    <label class="spaced">Title <input name="title" required maxlength="200"></label>
     <label>Text <textarea name="body" required placeholder="Markdown works."></textarea></label>
     <label>Orgs
       <select name="orgs" multiple size="5">
         {{range .Data.Orgs}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
       </select>
-      <span class="muted">Select none to announce to every org.</span>
+      <span class="hint">Select none to announce to every org.</span>
     </label>
     {{if .Data.Mail}}<label class="check"><input type="checkbox" name="email"> Also send by email</label>{{end}}
     <button>Publish</button>
@@ -37,11 +42,15 @@
 </details>
 {{end}}
 {{range .Data.Announcements}}
-<article class="comment" id="a{{.ID}}">
-  <header><span class="badge {{.Kind}}">{{.Kind}}</span> <strong>{{.Title}}</strong> <span class="muted">{{date .CreatedAt}}{{if not .AllOrgs}} · selected orgs{{end}}</span></header>
-  <div class="body">{{markdown .Body}}</div>
+<article class="card announcement {{.Kind}}" id="a{{.ID}}">
+  <span class="kind-icon">{{template "icon" (or (and (eq .Kind "info") "info") "alert")}}</span>
+  <div>
+    <h2>{{.Title}}</h2>
+    <div class="meta"><span class="pill {{.Kind}}">{{.Kind}}</span><span>{{date .CreatedAt}}</span>{{if not .AllOrgs}}<span class="dot"></span><span>selected orgs</span>{{end}}</div>
+    <div class="body">{{markdown .Body}}</div>
+  </div>
 </article>
 {{else}}
-<p>No announcements.</p>
+<div class="panel"><div class="empty">{{template "icon" "megaphone"}}<strong>No announcements</strong>Service news will appear here.</div></div>
 {{end}}
 {{end}}

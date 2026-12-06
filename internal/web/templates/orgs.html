@@ -1,21 +1,31 @@
 {{/* Copyright 2026 The Dawnline Authors. SPDX-License-Identifier: Apache-2.0 */}}
 {{define "content"}}
-<h1>Orgs</h1>
-{{if not .Data.Manual}}<p class="muted">Org membership comes from the identity provider. Changes made here are replaced at each sign-in.</p>{{end}}
+<div class="page-head">
+  <div>
+    <h1>Orgs</h1>
+    <p>Customer organisations. Each one sees only its own tickets.</p>
+  </div>
+</div>
+{{if not .Data.Manual}}<p class="callout">{{template "icon" "info"}}<span>Org membership comes from the identity provider. Changes made here are replaced at each sign-in.</span></p>{{end}}
+<div class="split">
+<div class="panel table-wrap">
 <table>
-  <thead><tr><th>Name</th><th>IdP ID</th><th>Created</th></tr></thead>
+  <thead><tr><th>Name</th><th>IdP ID</th><th class="num">Created</th></tr></thead>
   <tbody>
   {{range .Data.Orgs}}
-    <tr><td><a href="/admin/orgs/{{.ID}}">{{.Name}}</a></td><td>{{with .ExternalID}}{{.}}{{end}}</td><td>{{date .CreatedAt}}</td></tr>
+    <tr><td><span class="who">{{template "avatar" (dict "Name" .Name "Kind" "customer sm")}}<a class="row-link" href="/admin/orgs/{{.ID}}">{{.Name}}</a></span></td><td class="muted">{{with .ExternalID}}<code>{{.}}</code>{{end}}</td><td class="num muted nowrap">{{date .CreatedAt}}</td></tr>
   {{else}}
-    <tr><td colspan="3">No orgs yet.</td></tr>
+    <tr><td colspan="3"><div class="empty">{{template "icon" "building"}}<strong>No orgs yet</strong></div></td></tr>
   {{end}}
   </tbody>
 </table>
+</div>
 {{if .P.IsAdmin}}
-<form method="post" action="/admin/orgs" class="card row">
-  <label>New org <input name="name" required></label>
+<form method="post" action="/admin/orgs" class="card">
+  <h3>New org</h3>
+  <label>Name <input name="name" required placeholder="Acme Test"></label>
   <button>Create</button>
 </form>
 {{end}}
+</div>
 {{end}}

@@ -1,10 +1,17 @@
 {{/* Copyright 2026 The Dawnline Authors. SPDX-License-Identifier: Apache-2.0 */}}
 {{define "content"}}
-<h1>New ticket</h1>
+<nav class="crumbs" aria-label="Breadcrumb"><a href="/tickets">Tickets</a> / <span>New ticket</span></nav>
+<div class="page-head">
+  <div>
+    <h1>New ticket</h1>
+    <p>Tell us what's going on. The more detail you give, the faster we can help.</p>
+  </div>
+</div>
+<div class="split">
 <form method="post" action="/tickets" class="card">
   {{with .Data.FollowUp}}
   <input type="hidden" name="follow_up" value="{{.}}">
-  <p class="muted">Follow-up to {{ref .}}.</p>
+  <p class="callout">{{template "icon" "info"}}<span>Follow-up to {{ref .}}.</span></p>
   {{end}}
   {{if gt (len .Data.Orgs) 1}}
   <label>Org
@@ -14,25 +21,31 @@
     </select>
   </label>
   {{else}}{{range .Data.Orgs}}<input type="hidden" name="org" value="{{.ID}}">{{end}}{{end}}
-  <div class="row">
-    <label>Type
-      <select name="type">
-        <option value="question">Question</option>
-        <option value="incident">Incident: something is broken</option>
-        <option value="request">Request: please do something</option>
-      </select>
-    </label>
-    <label>Priority
-      <select name="priority">
-        <option value="P1">P1: production down, no workaround</option>
-        <option value="P2">P2: major impact, workaround is hard</option>
-        <option value="P3" selected>P3: minor impact</option>
-        <option value="P4">P4: question or nice to have</option>
-      </select>
-    </label>
-  </div>
-  <label>Title <input name="title" required maxlength="200"></label>
+  <fieldset class="choices">
+    <legend>What kind of help do you need?</legend>
+    <label class="choice"><input type="radio" name="type" value="question" checked>Question<span class="hint">How something works</span></label>
+    <label class="choice"><input type="radio" name="type" value="incident">Incident<span class="hint">Something is broken</span></label>
+    <label class="choice"><input type="radio" name="type" value="request">Request<span class="hint">Please do something for us</span></label>
+  </fieldset>
+  <label>Title <input name="title" required maxlength="200" placeholder="CSV exports fail for long date ranges"></label>
   <label>Description <textarea name="description" required placeholder="What happened, what you expected, and any steps to reproduce. Markdown works."></textarea></label>
-  <button>Create ticket</button>
+  <fieldset class="choices">
+    <legend>How much does it hurt?</legend>
+    <label class="choice"><input type="radio" name="priority" value="P1">{{template "priority" "P1"}}<span class="hint">Production down, no workaround</span></label>
+    <label class="choice"><input type="radio" name="priority" value="P2">{{template "priority" "P2"}}<span class="hint">Major impact, workaround is hard</span></label>
+    <label class="choice"><input type="radio" name="priority" value="P3" checked>{{template "priority" "P3"}}<span class="hint">Minor impact</span></label>
+    <label class="choice"><input type="radio" name="priority" value="P4">{{template "priority" "P4"}}<span class="hint">Question or nice to have</span></label>
+  </fieldset>
+  <div class="actions"><button>Create ticket</button><a href="/tickets">Cancel</a></div>
 </form>
+<aside class="card">
+  <h3>Tips for a fast answer</h3>
+  <ul class="tips">
+    <li>Say when it started and whether anything changed around then.</li>
+    <li>Paste the exact error message.</li>
+    <li>List the steps that show the problem.</li>
+    <li>Never include passwords or API keys.</li>
+  </ul>
+</aside>
+</div>
 {{end}}

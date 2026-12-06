@@ -1,21 +1,27 @@
 {{/* Copyright 2026 The Dawnline Authors. SPDX-License-Identifier: Apache-2.0 */}}
 {{/* draftcard is a proposed draft with approve and reject forms. back is where to return. */}}
 {{define "draftcard"}}
-<article class="comment draft" id="draft{{.D.ID}}">
-  <header>
-    <span class="badge">AI draft</span> <strong>{{.D.AgentName}}</strong>
-    <span class="muted">{{date .D.CreatedAt}} · not visible to the customer</span>
-  </header>
-  <form method="post" action="/drafts/{{.D.ID}}/approve" class="body">
-    <input type="hidden" name="back" value="{{.Back}}">
-    <p class="muted">Read it, edit if needed, then approve. It is sent as "Prepared with AI assistance, reviewed by you".</p>
-    <textarea name="body" required aria-label="Draft reply">{{.D.Body}}</textarea>
-    <p><button>Approve and send</button></p>
-  </form>
-  <form method="post" action="/drafts/{{.D.ID}}/reject" class="body row">
-    <input type="hidden" name="back" value="{{.Back}}">
-    <label>Reason for rejecting <input name="reason" required placeholder="Wrong product version, ask about logs first…"></label>
-    <button class="danger">Reject</button>
-  </form>
+<article class="msg draft" id="draft{{.D.ID}}">
+  {{template "avatar" (dict "Name" .D.AgentName "Kind" "ai")}}
+  <div class="bubble">
+    <header>
+      <span class="pill ai">{{template "icon" "sparkle"}}AI draft</span> <strong>{{.D.AgentName}}</strong>
+      <span class="muted">{{date .D.CreatedAt}} · not visible to the customer</span>
+    </header>
+    <form method="post" action="/drafts/{{.D.ID}}/approve" class="body">
+      <input type="hidden" name="back" value="{{.Back}}">
+      <p class="muted">Read it, edit if needed, then approve. It is sent as "Prepared with AI assistance, reviewed by you".</p>
+      <textarea name="body" required aria-label="Draft reply">{{.D.Body}}</textarea>
+      <p class="actions"><button>{{template "icon" "check"}}Approve and send</button></p>
+    </form>
+    <details class="reject">
+      <summary>Reject this draft</summary>
+      <form method="post" action="/drafts/{{.D.ID}}/reject" class="row">
+        <input type="hidden" name="back" value="{{.Back}}">
+        <label>Reason <input name="reason" required placeholder="Wrong product version, ask about logs first…"></label>
+        <button class="danger">Reject</button>
+      </form>
+    </details>
+  </div>
 </article>
 {{end}}

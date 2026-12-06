@@ -89,3 +89,4 @@ label.check input { width: auto; margin: 0; }
 .comment.draft textarea { min-height: 10rem; }
 .triage { border-color: var(--brand); }
 .history { border-top: 1px solid var(--line); padding-top: .5rem; margin-top: .5rem; font-size: .9rem; }
+.card > h2:first-child { margin-top: 0; }

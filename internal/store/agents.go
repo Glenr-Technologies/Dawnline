@@ -113,12 +113,12 @@ func (t *Tx) ServiceAccountByToken(ctx context.Context, tokenHash []byte) (Servi
 		WHERE sa.token_hash = $1 AND sa.disabled_at IS NULL`, tokenHash))
 }
 
-// BuiltinServiceAccount returns the built-in assistant's account.
-// Only the portal itself may call it.
+// BuiltinServiceAccount returns the built-in assistant's account, even
+// when an admin has disabled it. Only the portal itself may call it.
 func (t *Tx) BuiltinServiceAccount(ctx context.Context) (ServiceAccount, error) {
 	if !t.p.System {
 		return ServiceAccount{}, ErrNotFound
 	}
 	return scanServiceAccount(t.tx.QueryRow(ctx, serviceAccountSelect+`
-		WHERE sa.builtin AND sa.disabled_at IS NULL ORDER BY sa.id LIMIT 1`))
+		WHERE sa.builtin ORDER BY sa.id LIMIT 1`))
 }

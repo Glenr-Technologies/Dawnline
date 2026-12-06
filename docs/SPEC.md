@@ -139,7 +139,7 @@ It does four things:
   - `solution.proposed`, `solution.approved`
 
 ## 9. Knowledge for AI answers
-1. **Knowledge sources** are set per installation: a sitemap, a list of URLs, or a Git repo of markdown. They're fetched on a schedule and indexed with Postgres full-text search. Glenr's installation indexes Glenr documentation.
+1. **Knowledge sources** are set per installation: a sitemap, a list of URLs, or a `.tar.gz` archive of markdown (such as a Git host's tarball of a docs repo, so the image needs no `git`). They're fetched on a schedule and indexed with Postgres full-text search. The fetcher stays on each source's host: it skips sitemap links to other hosts and refuses redirects to them. Glenr's installation indexes Glenr documentation.
 2. **Same-org history:** the raw past tickets of the org asking. Never another org's.
 3. **Solutions library:** the only knowledge that crosses orgs.
    - An entry is drafted from a resolved ticket as a generic problem and solution, with no names, org names, emails, hostnames, IPs, IDs or secrets.
@@ -157,6 +157,8 @@ It does four things:
   - Questions: drafts an answer with its sources cited.
   - Incidents: writes a summary as an internal note, plus a triage suggestion.
   - Resolved tickets: drafts the solution-library entry.
+  - It runs as a built-in service account. An admin can disable that account to stop it.
+  - A question with no matching sources gets an internal note instead of a draft, so the model never answers from nothing.
 - **What it doesn't do:** deep investigation (reading logs, metrics or deploy state). That belongs to external agents the installation wires up. Glenr builds its own.
 
 ## 11. APIs

@@ -18,8 +18,8 @@
     <a href="/tickets">Tickets</a>
     <a href="/announcements">Announcements</a>
     {{block "nav" .}}{{end}}
-    {{if .P.IsHumanAgent}}<a href="/drafts">Drafts</a> <a href="/admin/orgs">Orgs</a>{{end}}
-    {{if .P.IsAdmin}}<a href="/admin/agents">AI agents</a> <a href="/admin/webhooks">Webhooks</a> <a href="/admin/audit">Audit log</a>{{end}}
+    {{if .P.IsHumanAgent}}<a href="/drafts">Drafts</a> <a href="/solutions">Solutions</a> <a href="/admin/orgs">Orgs</a>{{end}}
+    {{if .P.IsAdmin}}<a href="/admin/agents">AI agents</a> <a href="/admin/webhooks">Webhooks</a> <a href="/admin/knowledge">AI knowledge</a> <a href="/admin/audit">Audit log</a>{{end}}
     <a href="/settings/tokens">API tokens</a>
     <form method="post" action="/logout" class="inline"><button class="link">Sign out</button></form>
   </nav>

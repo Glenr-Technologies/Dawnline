@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/glenr-technologies/dawnline/internal/api"
+	"github.com/glenr-technologies/dawnline/internal/assistant"
 	"github.com/glenr-technologies/dawnline/internal/auth"
 	"github.com/glenr-technologies/dawnline/internal/config"
 	"github.com/glenr-technologies/dawnline/internal/events"
@@ -32,6 +33,10 @@ type App struct {
 
 	dispatcher *events.Dispatcher
 	mcp        *mcp.Server
+	assistant  *assistant.Assistant // nil when off
+
+	// refresh asks the knowledge job to fetch now.
+	refresh chan struct{}
 }
 
 // Version is the portal's version, set at build time with -ldflags.
@@ -39,12 +44,20 @@ var Version = "dev"
 
 // New builds the portal. It reaches the identity provider when one is set.
 func New(ctx context.Context, cfg *config.Config, st *store.Store, log *slog.Logger) (*App, error) {
-	a := &App{cfg: cfg, store: st, log: log}
+	a := &App{cfg: cfg, store: st, log: log, refresh: make(chan struct{}, 1)}
 	a.svc = service.New(st, cfg.TicketPrefix)
 	a.auth = auth.New(cfg, st)
 	a.dispatcher = &events.Dispatcher{
 		Store: st, BaseURL: cfg.BaseURL.String(), Log: log,
 		Client: &http.Client{Timeout: 15 * time.Second},
+	}
+
+	if cfg.Assistant.Enabled {
+		llm, err := assistant.NewLLM(cfg.Assistant, &http.Client{Timeout: 2 * time.Minute})
+		if err != nil {
+			return nil, err
+		}
+		a.assistant = assistant.New(a.svc, llm)
 	}
 
 	var oidc *auth.OIDC
@@ -59,7 +72,9 @@ func New(ctx context.Context, cfg *config.Config, st *store.Store, log *slog.Log
 	mux.HandleFunc("GET /healthz", a.healthz)
 	mux.HandleFunc("GET /readyz", a.readyz)
 	mux.HandleFunc("GET /brand-colour.css", a.brandColour)
-	web.New(cfg, a.svc, a.auth, oidc, log).Register(mux)
+	ui := web.New(cfg, a.svc, a.auth, oidc, log)
+	ui.RefreshKnowledge = a.RefreshKnowledge
+	ui.Register(mux)
 	api.New(a.svc, cfg.BaseURL.String(), log).Register(mux)
 
 	a.mcp = mcp.New(a.svc, a.auth, Version, log)

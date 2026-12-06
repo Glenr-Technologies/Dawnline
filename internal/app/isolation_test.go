@@ -8,6 +8,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -324,5 +325,75 @@ func TestIsolationMCP(t *testing.T) {
 	}
 	if res := f.bot.tool("propose_reply", map[string]any{"ref": globex, "body": "x"}); res["isError"] != true {
 		t.Error("AI agent drafted on another org's ticket through MCP")
+	}
+}
+
+// AI retrieval: an answer for one org may use only that org's tickets,
+// approved library entries and the knowledge sources.
+func TestIsolationAIRetrieval(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	svc := f.app.Service()
+	resolve := func(ref string) {
+		n, _ := svc.ParseRef(ref)
+		if err := svc.UpdateTicket(ctx, f.sam.p, n, service.TicketUpdate{Status: "resolved"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	globex := f.gary.createTicket("GLOBEX-LIB-SECRET")
+	resolve(globex)
+	acme := f.alice.createTicket("Acme cache fix")
+	resolve(acme)
+
+	// The Acme bot cannot draft a library entry from a Globex ticket.
+	if res := f.bot.tool("propose_solution", map[string]any{"ref": globex, "problem": "p", "solution": "s"}); res["isError"] != true {
+		t.Error("AI agent proposed a library entry from another org's ticket")
+	}
+	if code, _ := f.bot.api("POST", "/api/v1/tickets/"+globex+"/solutions", map[string]any{"problem": "p", "solution": "s"}); code != http.StatusNotFound {
+		t.Errorf("REST propose on another org's ticket: %d", code)
+	}
+
+	res := f.bot.tool("propose_solution", map[string]any{"ref": acme, "problem": "Stale cache", "solution": "Flush the cache."})
+	if res["isError"] == true {
+		t.Fatalf("propose_solution: %s", fmtJSON(res))
+	}
+	sa, token, err := svc.CreateServiceAccount(ctx, f.ada.p, service.ServiceAccountInput{Name: "Globex bot", OrgIDs: []int64{f.globex}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	globexBot := &client{t: t, base: f.srv.URL, http: &http.Client{}, token: token, p: sa.Principal()}
+
+	// Until a human approves it, the entry reaches no one.
+	if got := fmtJSON(globexBot.tool("search_knowledge", map[string]any{"query": "cache"})); strings.Contains(got, "Flush") {
+		t.Error("an unapproved library entry crossed orgs")
+	}
+	proposed, _ := svc.ListSolutions(ctx, f.sam.p, "proposed")
+	if len(proposed) != 1 {
+		t.Fatalf("proposed = %+v", proposed)
+	}
+	r := f.sam.post(fmt.Sprintf("/solutions/%d/approve", proposed[0].ID), url.Values{
+		"problem": {"Stale cache"}, "solution": {"Flush the cache."},
+	})
+	if r.StatusCode != http.StatusSeeOther {
+		t.Fatalf("approve: %d", r.StatusCode)
+	}
+
+	// Approved, it crosses orgs, without a link back to Acme's ticket.
+	got := fmtJSON(globexBot.tool("search_knowledge", map[string]any{"query": "cache"}))
+	if !strings.Contains(got, "Flush") || strings.Contains(got, acme) {
+		t.Errorf("globex search_knowledge = %s", got)
+	}
+	if code, body := globexBot.api("GET", "/api/v1/knowledge?q=cache", nil); code != http.StatusOK || strings.Contains(fmtJSON(body), acme) {
+		t.Errorf("REST knowledge: %d %s", code, fmtJSON(body))
+	}
+
+	// Customers have no route to the library or the knowledge search.
+	for _, c := range []*client{f.alice, f.gary} {
+		if code, _ := c.get("/solutions"); code != http.StatusNotFound {
+			t.Errorf("%s opens the solutions page: %d", c.p.Name, code)
+		}
+		if code, _ := c.api("GET", "/api/v1/knowledge?q=cache", nil); code == http.StatusOK {
+			t.Errorf("%s searches knowledge", c.p.Name)
+		}
 	}
 }

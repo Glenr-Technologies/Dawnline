@@ -291,6 +291,53 @@ func (s *Server) tools() []Tool {
 			},
 		},
 		{
+			Name: "search_knowledge",
+			Description: "Search the installation's documentation and the approved solutions library. " +
+				"Neither holds other orgs' tickets.",
+			Schema:  Schema([]string{"query"}, map[string]any{"query": str("Search words")}),
+			Allowed: aiAgent,
+			Call: func(ctx context.Context, p store.Principal, args json.RawMessage) (any, error) {
+				var in struct {
+					Query string `json:"query"`
+				}
+				if err := Bind(args, &in); err != nil {
+					return nil, err
+				}
+				k, err := s.svc.SearchKnowledge(ctx, p, in.Query)
+				if err != nil {
+					return nil, err
+				}
+				return api.KnowledgeView(s.svc, k), nil
+			},
+		},
+		{
+			Name: "propose_solution",
+			Description: "Propose a solutions library entry from a resolved ticket. Write a generic problem and " +
+				"solution with no names, companies, emails, hosts, IPs, IDs or secrets. A human approves it.",
+			Schema: Schema([]string{"ref", "problem", "solution"}, map[string]any{
+				"ref": refProp, "problem": str("The problem, in general terms"), "solution": str("Markdown"),
+			}),
+			Allowed: aiAgent,
+			Call: func(ctx context.Context, p store.Principal, args json.RawMessage) (any, error) {
+				var in struct {
+					Problem  string `json:"problem"`
+					Solution string `json:"solution"`
+				}
+				n, err := s.ref(args)
+				if err == nil {
+					err = Bind(args, &in)
+				}
+				if err != nil {
+					return nil, err
+				}
+				id, err := s.svc.ProposeSolution(ctx, p, n, in.Problem, in.Solution)
+				if err != nil {
+					return nil, err
+				}
+				return map[string]any{"id": id, "status": "proposed"}, nil
+			},
+		},
+		{
 			Name:        "suggest_triage",
 			Description: "Suggest a priority, a type and a short summary. A human applies it.",
 			Schema: Schema([]string{"ref"}, map[string]any{

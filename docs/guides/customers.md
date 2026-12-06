@@ -29,7 +29,7 @@ Go to **Tickets** and choose **New ticket**. Pick:
 Then give it a short title and describe the problem. Say what you expected,
 what happened, and when. Text supports Markdown.
 
-Every ticket gets a reference such as `SUP-42`. Use it when you talk to the
+Every ticket gets a reference such as `ACME-42`. Use it when you talk to the
 support team.
 
 ## Following a ticket

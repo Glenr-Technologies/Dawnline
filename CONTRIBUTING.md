@@ -88,6 +88,9 @@ it. JSON, `go.mod`, `go.sum` and bundled third-party files are exempt.
 
 ## Pull requests
 
+- Fork the repository, push a branch to your fork and open a pull request
+  against `dev`. Only maintainers push to this repository. A maintainer
+  approves CI runs for first-time contributors and reviews every change.
 - One change per pull request. Small is better.
 - Fill in the template: what changed, how you tested it, and screenshots
   for UI changes.

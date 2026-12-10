@@ -19,7 +19,7 @@ name: ci
 on:
   pull_request:
   push:
-    branches: [dev]
+    branches: [dev, main]
 
 permissions:
   contents: read

@@ -99,6 +99,17 @@ it. JSON, `go.mod`, `go.sum` and bundled third-party files are exempt.
 - Add a line under **Unreleased** in [CHANGELOG.md](CHANGELOG.md) for
   anything users will notice.
 
+## Branches and releases
+
+- `dev` is where pull requests land. It is the newest code and may be
+  rough.
+- `main` holds the latest release and is always stable. Nothing lands on
+  `main` except a release.
+- To release, a maintainer opens a pull request from `dev` into `main`,
+  merges it with a merge commit, then tags that commit on `main` (for
+  example `v1.1.0`). The release workflow builds the image from the tag and
+  refuses tags that aren't on `main`.
+
 By contributing, you agree that your work is licensed under Apache-2.0, as
 section 5 of the [licence](LICENSE) says.
 

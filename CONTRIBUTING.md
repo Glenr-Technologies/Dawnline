@@ -89,7 +89,7 @@ it. JSON, `go.mod`, `go.sum` and bundled third-party files are exempt.
 ## Pull requests
 
 - Fork the repository, push a branch to your fork and open a pull request
-  against `dev`. Only maintainers push to this repository. A maintainer
+  against `main`. Only maintainers push to this repository. A maintainer
   approves CI runs for first-time contributors and reviews every change.
 - One change per pull request. Small is better.
 - Fill in the template: what changed, how you tested it, and screenshots
@@ -101,14 +101,12 @@ it. JSON, `go.mod`, `go.sum` and bundled third-party files are exempt.
 
 ## Branches and releases
 
-- `dev` is where pull requests land. It is the newest code and may be
-  rough.
-- `main` holds the latest release and is always stable. Nothing lands on
-  `main` except a release.
-- To release, a maintainer opens a pull request from `dev` into `main`,
-  merges it with a merge commit, then tags that commit on `main` (for
-  example `v1.1.0`). The release workflow builds the image from the tag and
-  refuses tags that aren't on `main`.
+- `main` is the only long-lived branch. Every pull request targets it.
+- A release is a tag on `main`, such as `v1.1.0`. Pushing the tag builds
+  and publishes the image.
+- To patch an older version, a maintainer cuts `release-X.Y` from its tag
+  (for example `release-1.0` from `v1.0.0`), cherry-picks the fix from
+  `main` and tags `v1.0.1` on that branch.
 
 By contributing, you agree that your work is licensed under Apache-2.0, as
 section 5 of the [licence](LICENSE) says.

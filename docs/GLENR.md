@@ -54,8 +54,8 @@ release each need Kamidu's OK.
 
 ## Before the first deploy
 
-1. **Publish the image.** Merge `dev` into `main` and push a tag such as
-   `v1.0.0` on `main` (CONTRIBUTING.md, Branches and releases). The release workflow pushes the image to GHCR. The repo is
+1. **Publish the image.** Push a tag such as `v1.0.0` on `main`
+   (CONTRIBUTING.md, Branches and releases). The release workflow pushes the image to GHCR. The repo is
    private, so the package is too: give Glenr pull access, or make the
    package public when the repo goes public.
 2. **Point the resource set at `deploy/glenr/`.** If a Glenr resource set
